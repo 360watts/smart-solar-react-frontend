@@ -181,7 +181,7 @@ const LoadCard: React.FC<LoadCardProps> = (p) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [slots, multiDay, datasets]);
   const pct = Math.min(100, Math.max(0, ((now - p.solarStartMs) / (24 * 3_600_000)) * 100));
-  const nowText = `Now ${label(now, false)}${win === 'today' ? ` · ${pct.toFixed(0)}% of solar day` : ''}`;
+  const nowText = `Now ${label(now, false)}${win === 'today' ? ` · ${pct.toFixed(0)}% of the day (from 06:00)` : ''}`;
   const overlayRef = useRef({ gaps: [] as number[], nowIdx: -1, nowText: '' });
   overlayRef.current = { gaps: slots.map((s, i) => (gaps.has(s.ms) ? i : -1)).filter(i => i >= 0), nowIdx, nowText };
   const lineRef = useRef(line); lineRef.current = line;
@@ -310,7 +310,7 @@ const LoadCard: React.FC<LoadCardProps> = (p) => {
   const overall = p.invAccuracy?.overall;
   if ((line === 'inv' || line === 'all') && fcOn && win !== 'next7' && overall?.mae_kw != null) {
     tiles.push(<KpiTile key="acc" isDark={p.isDark} label="Typical error" value={Number(overall.mae_kw).toFixed(2)} unit="kW"
-      sub={`Day-ahead, last 7 days${overall.coverage_pct != null ? ` · ${Math.round(overall.coverage_pct)}% inside the range` : ''}`} />);
+      sub={`${line === 'all' ? 'Inverter forecast · day-ahead' : 'Day-ahead'}, last 7 days${overall.coverage_pct != null ? ` · ${Math.round(overall.coverage_pct)}% inside the range` : ''}`} />);
   }
   const chips: React.ReactNode[] = [];
   if (gaps.size) chips.push(<span key="gap" style={chip(undefined, true)}>⚠ {gaps.size * 15} min with a line missing{line === 'all' ? ' · total incomplete' : ''}</span>);

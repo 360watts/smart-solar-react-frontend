@@ -139,4 +139,20 @@ describe('LoadCard', () => {
     expect(chartProps.options.plugins.legend.display).toBe(false);
     expect(screen.getByTestId('legend')).toHaveTextContent('Forecast (P50)');
   });
+
+  it('C14 on All the error tile says it is the inverter forecast', () => {
+    setup();
+    click('All');
+    expect(screen.getByText('Inverter forecast · day-ahead, last 7 days · 80% inside the range')).toBeInTheDocument();
+  });
+
+  it('C15 the now marker counts the day from 06:00', () => {
+    setup();
+    const plugin = chartProps.plugins.find((x: any) => x.id === 'loadCardOverlay');
+    const texts: string[] = [];
+    const ctx = new Proxy({ fillText: (t: string) => texts.push(t), measureText: () => ({ width: 0 }) } as any,
+      { get: (o, k) => (k in o ? o[k] : () => undefined), set: (o, k, v) => { o[k] = v; return true; } });
+    plugin.beforeDatasetsDraw({ ctx, chartArea: { left: 0, right: 500, top: 0, bottom: 100 }, scales: { x: { getPixelForValue: () => 10 } } });
+    expect(texts.join(' ')).toMatch(/% of the day \(from 06:00\)$/);
+  });
 });

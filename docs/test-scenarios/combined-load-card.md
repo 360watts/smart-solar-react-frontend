@@ -48,6 +48,8 @@ Tests: `tabs/loadCardModel.test.ts`, `tabs/LoadCard.test.tsx`.
 | C8 | the grid forecast has P50 0.6 kW and mean 1.0 kW | Line = Grid, Today | the "Expected by 06:00" KPI tile reads ~X kWh = so far + the summed mean, not P50 | unit | P0 | passing |
 | C9 | inverter forecast on (Nov 17 design review) | render | the forecast is dashed in the line's own hue, never red; every dataset has tension 0 (no overshoot between 15-min averages) | unit | P1 | passing |
 | C10 | inverter accuracy in the response | render, Today | KPI tiles (Nov 18, shared with the Solar card): "Inverter so far", "Expected by …", "Typical error" with "Day-ahead, last 7 days · …% inside the range"; legend text 14 px bold; chips only for gaps and grid notes | unit | P2 | passing |
+| C14 | Line = All, forecast on, Today (Nov 30 screenshot: the tile said only "Day-ahead" while the dashed line is inverter + grid) | render | the Typical error tile reads "Inverter forecast · day-ahead, last 7 days"; on Line = Inverter it stays "Day-ahead, last 7 days" | unit | P2 | passing |
+| C15 | Today at 14:57 IST (Nov 30: "37% of solar day" read as daylight) | render | the now marker says "% of the day (from 06:00)" | unit | P3 | passing |
 
 ## Edge cases from design review
 
