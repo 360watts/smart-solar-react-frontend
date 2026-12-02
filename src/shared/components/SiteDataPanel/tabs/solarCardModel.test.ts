@@ -172,6 +172,13 @@ describe('solar dip reasons', () => {
     expect(eventLines(spans, 46)).toEqual([]);
   });
 
+  it('Z9 a cut with a cloud after it: the also line reaches the tooltip', () => {
+    const e = { ...ev('power_cut', at(11, 45), at(12, 15)), staff: { detail: 'Grid off (GRID-001). Lost ~1.4 kWh (cut 0.4, cloud 1.0). Also: Cloudy after the power came back, 12:15 – 12:45.', lost_kwh: 1.4, incident_id: null } };
+    const lines = eventLines(eventSpans([e], slots as any, day0 + 86_400_000), 48);
+    expect(lines.join(' ')).toContain('(cut 0.4, cloud 1.0). Also: Cloudy after the power came back');
+    expect(lines.every(l => l.length <= 80)).toBe(true);
+  });
+
   it('Z5 customer-shaped events (no staff) give no staff line', () => {
     const spans = eventSpans([ev('cloud', at(10, 30), at(10, 45), false)], slots as any, day0 + 86_400_000);
     expect(eventLines(spans, 42).some(l => l.startsWith('Staff'))).toBe(false);

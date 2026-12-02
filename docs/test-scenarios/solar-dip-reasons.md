@@ -16,6 +16,7 @@ Data: `GET /sites/<id>/forecast-accuracy/` → `solar_events` (staff only, last 
 | Z5 | Tooltip | Customer-shaped event (no `staff`) | footer | no staff line | unit | P2 | passing |
 | Z6 | Card | Today with a power cut | render | list "Why solar changed" with time, title, staff detail, incident number; top padding for the dots | unit | P0 | passing |
 | Z7 | Card | No events | render | no list | unit | P1 | passing |
+| Z9 | Tooltip | A cut with a cloud after it (backend `also`) | hover | staff line carries "(cut a, cloud b)" and "Also: Cloudy after the power came back…", wrapped | unit | P1 | passing |
 | Z8 | Card | Daily or Next-days window | render | no markers (15-min day view only) | manual | P2 | planned |
 
 ## Live verification
