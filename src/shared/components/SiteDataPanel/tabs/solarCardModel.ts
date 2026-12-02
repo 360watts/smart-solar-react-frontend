@@ -170,3 +170,58 @@ export function todayDot(days: SolarDay[], todayIdx: number, frac: number): { x:
   const link = !!(prev && !prev.partial && prev.actual != null && t.p50 > 0);
   return { x: link ? todayIdx - 1 + f : todayIdx, y: t.actual ?? 0, link };
 }
+
+// ── Solar dip reasons (staff): forecast-accuracy `solar_events`, docs/test-scenarios/solar-dip-reasons.md ──
+
+export interface SolarEvent {
+  kind: string;           // cloud | cloud_spell | power_cut | checking | lower | no_readings
+  start: string;
+  end: string | null;     // null = still open
+  title: string;
+  body: string;
+  staff?: { detail: string; lost_kwh: number; incident_id: number | null };
+}
+
+/** An event placed on the shown slots: first and last slot index (inclusive). */
+export interface EventSpan { ev: SolarEvent; i0: number; i1: number }
+
+export const EVENT_COLOR: Record<string, string> = {
+  cloud: '#EA7C1C', cloud_spell: '#EA7C1C', power_cut: '#475569', checking: '#D97706', lower: '#8A92A0', no_readings: '#8A92A0',
+};
+export const EVENT_GLYPH: Record<string, string> = {
+  cloud: 'C', cloud_spell: 'C', power_cut: 'P', checking: '!', lower: 'L', no_readings: '–',
+};
+
+/** Events that fall on the shown slots (other days are skipped); open events run to now. */
+export function eventSpans(events: SolarEvent[] | undefined, slots: SolarSlot[], nowMs: number): EventSpan[] {
+  const out: EventSpan[] = [];
+  for (const ev of events ?? []) {
+    const s = Date.parse(ev.start), e = ev.end ? Date.parse(ev.end) : nowMs;
+    const i0 = slots.findIndex(sl => sl.ms <= s && s < sl.ms + SLOT_MS);
+    if (i0 < 0 || Number.isNaN(e)) continue;
+    let i1 = i0;
+    while (i1 + 1 < slots.length && slots[i1 + 1].ms < e) i1++;
+    out.push({ ev, i0, i1 });
+  }
+  return out;
+}
+
+const wrap = (text: string, width = 64): string[] => {
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of text.split(' ')) {
+    if (cur && (cur + ' ' + w).length > width) { lines.push(cur); cur = w; } else cur = cur ? `${cur} ${w}` : w;
+  }
+  return cur ? [...lines, cur] : lines;
+};
+
+/** Tooltip footer lines for slot `idx`: why solar changed (customer wording) plus the staff line. */
+export function eventLines(spans: EventSpan[], idx: number): string[] {
+  const out: string[] = [];
+  for (const { ev, i0, i1 } of spans) {
+    if (idx < i0 || idx > i1) continue;
+    out.push(`Why: ${ev.title}`, ...wrap(ev.body));
+    if (ev.staff) out.push(...wrap(`Staff: ${ev.staff.detail}${ev.staff.incident_id ? ` Incident #${ev.staff.incident_id}.` : ''}`));
+  }
+  return out;
+}

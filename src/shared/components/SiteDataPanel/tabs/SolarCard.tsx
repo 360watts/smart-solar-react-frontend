@@ -13,7 +13,7 @@ import { resolveCssVar } from '../../../lib/resolveCssVar';
 import { IST_TIMEZONE } from '../../../../app/constants';
 import { ChartLegend, KpiRow, KpiTile, Seg, groupLabel, groupRow, ink, inkMuted, legendFrom, segBtn, segWrap } from './cardParts';
 import {
-  bandOf, buildSlots, dailyTotals, forecastDays, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, SLOT_MS, type SolarWindow,
+  bandOf, buildSlots, dailyTotals, eventLines, eventSpans, forecastDays, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, EVENT_COLOR, EVENT_GLYPH, SLOT_MS, type SolarWindow,
 } from './solarCardModel';
 
 const IST = IST_TIMEZONE;
@@ -68,6 +68,12 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
   const slots = useMemo(() => trimNight(buildSlots(dayMs, dayMs + DAY_MS, ts, p.forecast, now)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [ts, p.forecast, dayMs, Math.floor(now / SLOT_MS)]);
+  // why solar dipped (staff): markers + shading on the 15-min day view, docs/test-scenarios/solar-dip-reasons.md
+  const spans = useMemo(() => (win === 'day' ? eventSpans(p.accuracy?.solar_events, slots, now) : []),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [p.accuracy, slots, win, Math.floor(now / SLOT_MS)]);
+  const spansRef = useRef(spans); spansRef.current = spans;
+  const hasSpans = spans.length > 0;
   const dailyBand = p.accuracy?.daily_range ?? null;   // null until calibrate_site has fitted one: slot sums are used then
   const days = useMemo(() => [...dailyTotals(ts, now, 7, dailyBand), ...forecastDays(p.forecast, now, 3, dailyBand)],
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,6 +140,22 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
     id: 'solarCardNow',
     beforeDatasetsDraw(chart) {
       const { ctx, chartArea: a, scales } = chart as any;
+      const sp = spansRef.current;
+      if (sp.length && scales?.x && a) {   // dip reasons: shade the event's slots, a lettered dot above them
+        const half = Math.abs(scales.x.getPixelForValue(1) - scales.x.getPixelForValue(0)) / 2;
+        ctx.save();
+        for (const { ev, i0, i1 } of sp) {
+          const x0 = Math.max(scales.x.getPixelForValue(i0) - half, a.left), x1 = Math.min(scales.x.getPixelForValue(i1) + half, a.right);
+          if (x1 <= x0) continue;
+          const c = EVENT_COLOR[ev.kind] ?? '#8A92A0';
+          ctx.fillStyle = `${c}1F`; ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top);
+          const cx = Math.min(Math.max((x0 + x1) / 2, a.left + 8), a.right - 8), cy = a.top - 11;
+          ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = '700 10px Rubik, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(EVENT_GLYPH[ev.kind] ?? '?', cx, cy + 0.5);
+        }
+        ctx.restore();
+      }
       const i = nowRef.current;
       if (!scales?.x || !a || i < 0) return;
       const px = scales.x.getPixelForValue(i);
@@ -181,7 +203,7 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
 
   const options = useMemo<ChartOptions<'line'>>(() => ({
     responsive: true, maintainAspectRatio: false, animation: false,
-    layout: { padding: daily ? { left: 8, right: 18, top: 4 } : undefined },
+    layout: { padding: daily ? { left: 8, right: 18, top: 4 } : hasSpans ? { top: 22 } : undefined },
     interaction: { mode: 'index', intersect: false },
     // daily: a click opens that day in 15-min detail
     onClick: (_e: any, els: any[]) => {
@@ -219,8 +241,9 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
               const sofar = d?.partial ? [`So far: ${(d.actual ?? 0).toFixed(1)} of ${d.p50.toFixed(1)} kWh`] : [];
               return [...sofar, 'Click to see this day in 15-min detail'];
             }
-            const s = slotsRef.current[items[0]?.dataIndex ?? -1];
-            return s?.physics != null ? [`Physics estimate: ${s.physics.toFixed(2)} kW`] : [];
+            const idx = items[0]?.dataIndex ?? -1;
+            const s = slotsRef.current[idx];
+            return [...(s?.physics != null ? [`Physics estimate: ${s.physics.toFixed(2)} kW`] : []), ...eventLines(spansRef.current, idx)];
           },
         },
       },
@@ -239,7 +262,7 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
       ...(ghiOn ? { ghi: { type: 'linear', position: 'right', beginAtZero: true, title: { display: true, text: 'W/m²', color: GHI }, ticks: { color: GHI, font: { size: 11 } }, grid: { drawOnChartArea: false } } } : {}),
     } as any,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [p.isDark, daily, ghiOn]);
+  }), [p.isDark, daily, ghiOn, hasSpans]);
 
   // ── KPI tiles ──
   const rangeSub = (lo: number | null, hi: number | null, fallback: string) => (lo != null && hi != null ? `Likely ${k1(lo)}–${k1(hi)} kWh` : fallback);
@@ -359,6 +382,17 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
             <div style={{ height: 320, position: 'relative' }}>
             <CJLine key={`${win}-${dayMs}`} ref={zoom.chartRef} data={chartData as any} options={options} plugins={[overlay]} />
             </div>
+            {hasSpans && (
+              <ul aria-label="Why solar changed" style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6, fontFamily: 'Rubik, sans-serif', fontSize: '0.8125rem' }}>
+                {spans.map(({ ev }) => (
+                  <li key={ev.start + ev.kind} style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+                    <span aria-hidden style={{ flex: '0 0 auto', width: 16, height: 16, borderRadius: 8, background: EVENT_COLOR[ev.kind] ?? '#8A92A0', color: '#fff', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{EVENT_GLYPH[ev.kind] ?? '?'}</span>
+                    <span style={{ fontFamily: 'Fira Code, monospace', color: 'var(--muted-foreground)', flex: '0 0 auto' }}>{time(Date.parse(ev.start))}{ev.end ? `–${time(Date.parse(ev.end))}` : '+'}</span>
+                    <span><strong>{ev.title}</strong>{ev.staff ? ` · ${ev.staff.detail}` : ''}{ev.staff?.incident_id ? ` · Incident #${ev.staff.incident_id} (Events tab)` : ''}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
         <p style={{ margin: 0, fontSize: '0.8125rem', color: 'var(--muted-foreground)', fontFamily: 'Rubik, sans-serif' }}>{hint}</p>

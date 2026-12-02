@@ -135,3 +135,25 @@ describe('SolarCard', () => {
     expect(screen.getByRole('columnheader', { name: 'Actual kWh' })).toBeInTheDocument();
   });
 });
+
+// solar dip reasons (docs/test-scenarios/solar-dip-reasons.md Z6)
+describe('SolarCard dip reasons', () => {
+  beforeEach(() => { mockChart.props = null; localStorage.clear(); });
+  it('Z6 today lists the events with staff detail and draws the markers', () => {
+    const solar_events = [{
+      kind: 'power_cut', start: iso(DAY + 11.75 * 3_600_000), end: iso(DAY + 12.25 * 3_600_000), title: 'Power cut', body: 'b',
+      staff: { detail: 'Grid off (GRID-001). Battery 97%. Lost ~1.2 kWh.', lost_kwh: 1.2, incident_id: 12375 },
+    }];
+    setup({ timeseries: ts, solar_events });
+    const list = screen.getByRole('list', { name: 'Why solar changed' });
+    expect(list).toHaveTextContent('Power cut');
+    expect(list).toHaveTextContent('Grid off (GRID-001)');
+    expect(list).toHaveTextContent('Incident #12375');
+    expect(mockChart.props.options.layout.padding).toEqual({ top: 22 });
+  });
+
+  it('Z7 no events: no list', () => {
+    setup();
+    expect(screen.queryByRole('list', { name: 'Why solar changed' })).toBeNull();
+  });
+});

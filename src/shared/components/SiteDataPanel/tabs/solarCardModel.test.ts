@@ -134,3 +134,46 @@ describe('solarCardModel', () => {
     expect(todayDot([prev, today(6)], 5, 0.5)).toBeNull();
   });
 });
+
+// ── Solar dip reasons: docs/test-scenarios/solar-dip-reasons.md (Z) ──
+import { eventLines, eventSpans, type SolarEvent } from './solarCardModel';
+
+describe('solar dip reasons', () => {
+  const day0 = Date.parse('2026-12-01T18:30:00Z');   // 2 Dec 00:00 IST
+  const slots = Array.from({ length: 96 }, (_, i) => ({ ms: day0 + i * 15 * 60_000, actual: 1, p10: null, p50: 1, p90: null, physics: null, ghi: null }));
+  const at = (h: number, m: number) => new Date(day0 + (h * 60 + m) * 60_000).toISOString();
+  const ev = (kind: string, start: string, end: string | null, staff = true): SolarEvent => ({
+    kind, start, end, title: `T ${kind}`, body: 'Solar fell from 3.0 kW to 1.2 kW at 10:30 and was back 15 minutes later. The grid and your inverter were working normally.',
+    ...(staff ? { staff: { detail: 'Grid up, recovered in 15 min.', lost_kwh: 0.45, incident_id: kind === 'power_cut' ? 12375 : null } } : {}),
+  });
+
+  it('Z1 places an event on its slots', () => {
+    const [s] = eventSpans([ev('cloud', at(10, 30), at(10, 45))], slots as any, day0 + 86_400_000);
+    expect([s.i0, s.i1]).toEqual([42, 42]);
+  });
+
+  it('Z2 multi-slot and open events', () => {
+    const [cut, open] = eventSpans([ev('power_cut', at(11, 45), at(12, 15)), ev('checking', at(13, 0), null)], slots as any, day0 + (14 * 60 + 5) * 60_000);
+    expect([cut.i0, cut.i1]).toEqual([47, 48]);
+    expect([open.i0, open.i1]).toEqual([52, 56]);   // runs to now (14:05)
+  });
+
+  it('Z3 events of other days are skipped', () => {
+    expect(eventSpans([ev('cloud', '2026-11-30T05:00:00Z', '2026-11-30T05:15:00Z')], slots as any, day0)).toEqual([]);
+    expect(eventSpans(undefined, slots as any, day0)).toEqual([]);
+  });
+
+  it('Z4 tooltip lines: reason, wrapped body, staff line with the incident', () => {
+    const spans = eventSpans([ev('power_cut', at(11, 45), at(12, 15))], slots as any, day0 + 86_400_000);
+    const lines = eventLines(spans, 48);
+    expect(lines[0]).toBe('Why: T power_cut');
+    expect(lines.every(l => l.length <= 80)).toBe(true);
+    expect(lines.join(' ')).toContain('Staff: Grid up, recovered in 15 min. Incident #12375.');
+    expect(eventLines(spans, 46)).toEqual([]);
+  });
+
+  it('Z5 customer-shaped events (no staff) give no staff line', () => {
+    const spans = eventSpans([ev('cloud', at(10, 30), at(10, 45), false)], slots as any, day0 + 86_400_000);
+    expect(eventLines(spans, 42).some(l => l.startsWith('Staff'))).toBe(false);
+  });
+});
