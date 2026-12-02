@@ -20,7 +20,7 @@ export interface LoadSlot {
   invP50: number | null; invP10: number | null; invP90: number | null;
   gridP50: number | null; gridP10: number | null; gridP90: number | null;
   gridMean: number | null; // expected kW: use for energy (P50 under-counts a spiky load)
-  missReason: string | null; replay: boolean;
+  missReason: string | null; gridMissReason: string | null; replay: boolean; // staff only: why a past slot left its band
 }
 
 export interface SlotSources {
@@ -47,7 +47,7 @@ export function buildSlots([start, end]: [number, number], src: SlotSources): Lo
     by.set(ms, {
       ms, inv: null, l1: null, l2: null, l3: null, grid: null, ev: null,
       invP50: null, invP10: null, invP90: null, gridP50: null, gridP10: null, gridP90: null, gridMean: null,
-      missReason: null, replay: false,
+      missReason: null, gridMissReason: null, replay: false,
     });
   }
   for (const r of src.actual) {
@@ -70,9 +70,24 @@ export function buildSlots([start, end]: [number, number], src: SlotSources): Lo
   }
   for (const r of src.gridFc) {
     const s = by.get(snap(Date.parse(r.ts)));
-    if (s) { s.gridP50 = num(r.predicted_kw); s.gridP10 = num(r.p10_kw); s.gridP90 = num(r.p90_kw); s.gridMean = num(r.mean_kw); }
+    if (!s) continue;
+    s.gridP50 = num(r.predicted_kw); s.gridP10 = num(r.p10_kw); s.gridP90 = num(r.p90_kw); s.gridMean = num(r.mean_kw);
+    s.gridMissReason = r.miss_reason?.text ?? null;
   }
   return Array.from(by.values());
+}
+
+/** Tooltip lines saying why a past slot left its forecast range (staff only: the backend sends reasons to staff).
+ *  The All view shows both lines' reasons, labelled. */
+export function whyOffLines(s: LoadSlot, line: LoadLine, nowMs: number): string[] {
+  if (s.ms > nowMs) return [];
+  if (line === 'inv') return s.missReason ? [`Why off: ${s.missReason}`] : [];
+  if (line === 'grid') return s.gridMissReason ? [`Why off: ${s.gridMissReason}`] : [];
+  if (line !== 'all') return [];
+  const out: string[] = [];
+  if (s.missReason) out.push(`Why off (inverter): ${s.missReason}`);
+  if (s.gridMissReason) out.push(`Why off (grid): ${s.gridMissReason}`);
+  return out;
 }
 
 /** Past slots where a line that reads somewhere in the window has no reading. The newest 30 min are

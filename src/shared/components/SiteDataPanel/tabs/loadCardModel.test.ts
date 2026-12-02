@@ -1,4 +1,4 @@
-import { buildSlots, cumulative, gapSlots, kwh, stackTops, totalForecast, windowRange, SLOT_MS } from './loadCardModel';
+import { buildSlots, cumulative, gapSlots, kwh, stackTops, totalForecast, whyOffLines, windowRange, SLOT_MS } from './loadCardModel';
 
 // scenarios: docs/test-scenarios/combined-load-card.md
 const S0 = Date.UTC(2026, 10, 17, 0, 30); // 06:00 IST
@@ -66,5 +66,32 @@ describe('All view stack and forecast line', () => {
   it('S3 energy mode is a running kWh, grid from its mean', () => {
     const f = totalForecast(slots, true);
     expect(f[0]).toBe(0); expect(f[1]).toBeCloseTo(0.125); expect(f[2]).toBeCloseTo(0.45);
+  });
+});
+
+describe('whyOffLines (staff miss reasons, backend docs/test-scenarios/load-miss-reasons.md)', () => {
+  const src = {
+    ...empty,
+    invFc: [{ ts: iso(0), predicted_kw: 0.2, p10_kw: 0.15, p90_kw: 0.3, miss_reason: { text: 'Short dip: the forecast follows the usual pattern' } }],
+    gridFc: [{ ts: iso(0), predicted_kw: 0.1, p10_kw: 0, p90_kw: 0.2, mean_kw: 0.2, miss_reason: { text: 'Geyser 1 drew +2.0 kW above usual' } }],
+  };
+  const [s] = buildSlots([S0, S0 + SLOT_MS], src);
+  const now = S0 + DAY;
+  it('Y1 inverter line shows the inverter reason', () =>
+    expect(whyOffLines(s, 'inv', now)).toEqual(['Why off: Short dip: the forecast follows the usual pattern']));
+  it('Y2 grid line shows the grid reason', () =>
+    expect(whyOffLines(s, 'grid', now)).toEqual(['Why off: Geyser 1 drew +2.0 kW above usual']));
+  it('Y3 All view shows both, labelled', () =>
+    expect(whyOffLines(s, 'all', now)).toEqual([
+      'Why off (inverter): Short dip: the forecast follows the usual pattern',
+      'Why off (grid): Geyser 1 drew +2.0 kW above usual',
+    ]));
+  it('Y4 EV line and future slots show nothing', () => {
+    expect(whyOffLines(s, 'ev', now)).toEqual([]);
+    expect(whyOffLines(s, 'all', S0 - 1)).toEqual([]);
+  });
+  it('Y5 no reason (customer, or slot inside the range) shows nothing', () => {
+    const [plain] = buildSlots([S0, S0 + SLOT_MS], empty);
+    expect(whyOffLines(plain, 'all', now)).toEqual([]);
   });
 });

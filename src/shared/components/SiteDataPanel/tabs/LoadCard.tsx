@@ -12,7 +12,7 @@ import { useChartZoomState, ZoomResetButton, createDragZoomPlugins } from '../ch
 import { resolveCssVar } from '../../../lib/resolveCssVar';
 import { IST_TIMEZONE } from '../../../../app/constants';
 import {
-  buildSlots, cumulative, gapSlots, gridEnergy, kwh, num, stackTops, totalForecast, windowRange, PHASE_COLORS, SLOT_MS,
+  buildSlots, cumulative, gapSlots, gridEnergy, kwh, num, stackTops, totalForecast, whyOffLines, windowRange, PHASE_COLORS, SLOT_MS,
   type ActualLine, type LoadLead, type LoadLine, type LoadWindow,
 } from './loadCardModel';
 import { ChartLegend, KpiRow, KpiTile, Seg, groupLabel, groupRow, inkMuted, legendFrom, type Tone } from './cardParts';
@@ -244,7 +244,7 @@ const LoadCard: React.FC<LoadCardProps> = (p) => {
             if (!s) return [];
             const out: string[] = [];
             const l = lineRef.current;
-            if ((l === 'inv' || l === 'all') && s.missReason && s.ms <= Date.now()) out.push(`Why off: ${s.missReason}`);
+            out.push(...whyOffLines(s, l, Date.now()));
             if ((l === 'inv' || l === 'all') && s.replay) out.push('Forecast replayed (run not stored at the time)');
             if (l === 'grid' && s.gridMean != null && s.ms > Date.now()) out.push(`Expected on average: ${s.gridMean.toFixed(2)} kW (heater runs make the typical value lower)`);
             if (l === 'all') out.push('Forecast excludes EV (measured only)');

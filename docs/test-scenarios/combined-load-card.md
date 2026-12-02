@@ -30,6 +30,11 @@ Tests: `tabs/loadCardModel.test.ts`, `tabs/LoadCard.test.tsx`.
 | S1 | slot 0 finished (inv .5, grid 1, EV 2), slot 1 in progress, slot 2 future | stackTops | slot 0 = actual stack; the slot in progress and the future are empty (no false drop to 0 kW at now; Nov 18 review) | unit | P0 | passing |
 | S2 | same, with forecasts on slots 1–2 | totalForecast (kW) | inverter P50 + grid P50 on every slot that has a forecast, past ones included (compare with the stack); EV never forecast | unit | P0 | passing |
 | S3 | same, grid mean 0.9 on slot 2 | totalForecast (energy) | running kWh of the forecast, grid from its mean | unit | P0 | passing |
+| Y1 | past slot with an inverter reason | whyOffLines, Inverter | "Why off: <text>" | unit | P0 | passing |
+| Y2 | past slot with a grid reason (`?line=grid` row `miss_reason`, 2026-12-02) | whyOffLines, Grid | "Why off: <text>" | unit | P0 | passing |
+| Y3 | both reasons | whyOffLines, All | "Why off (inverter): …" then "Why off (grid): …" | unit | P0 | passing |
+| Y4 | EV line; a future slot | whyOffLines | nothing | unit | P1 | passing |
+| Y5 | no reason sent (customer, or inside the range) | whyOffLines | nothing | unit | P1 | passing |
 
 ## Card (`LoadCard.tsx`)
 
@@ -67,4 +72,4 @@ Tests: `tabs/loadCardModel.test.ts`, `tabs/LoadCard.test.tsx`.
 | L3 | Grid shows the "Meter reads ~25% low" note, "Forecast (14-day pattern)" with a "Likely range" band across Next 7 days, and its kWh chip matches the sum of `mean_kw` | planned |
 | L4 | Switching leads changes the inverter forecast only; grid stays the same | planned |
 | L5 | A known meter gap (if any in the week) is tinted red and the total says incomplete | planned |
-| L6 | Tooltip "Why off" still shows on an inverter miss | planned |
+| L6 | Tooltip "Why off" shows on every missed slot: Inverter, Grid (e.g. a Geyser 1 run), and both labelled on All (backend scenarios `load-miss-reasons.md` L3–L4) | planned |
