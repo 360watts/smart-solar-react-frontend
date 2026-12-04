@@ -12,7 +12,7 @@ import { apiService } from '../../services/api';
 import { ConfirmDialog, useTokens } from './siteHardware/ui';
 
 // Keep in sync with smart-solar-django-backend api/services/em26.py (EM26 spec v2.7.0).
-export const CAL_V = [100, 300] as const;
+export const CAL_V = [180, 270] as const;
 export const CAL_I = [0.1, 100] as const;
 export const INTERVAL_S = [1, 3600] as const;
 export const DEFAULT_ONLINE_S = 2;   // meter default when no interval is set
@@ -32,6 +32,8 @@ export interface MeterFields {
     requested_at?: string; requested_by?: string } | null;
   meter_calibration_status?: 'pending' | 'confirmed' | 'failed' | null;
   meter_calibration_confirmed_at?: string | null;
+  // V1 gateway with a UART meter only (null/absent on EM26): 2-minute means, keys v1..v3, i1..i3.
+  meter_live?: Record<string, number | null> | null;
 }
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
@@ -48,8 +50,9 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
 }) {
   const t = useTokens(isDark);
   const [mode, setMode] = useState<'single' | 'three'>('single');
-  const [v, setV] = useState(['230', '230', '230']);
-  const [i, setI] = useState(['5', '5', '5']);
+  const uart = !!device.meter_live;  // empty = don't calibrate that value
+  const [v, setV] = useState(uart ? ['', '', ''] : ['230', '230', '230']);
+  const [i, setI] = useState(uart ? ['', '', ''] : ['5', '5', '5']);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,11 +76,30 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
     return () => clearInterval(id);
   }, [live.id, live.meter_calibration_status]);
 
+  // A UART calibration is checked against the live reading, so keep it current.
+  useEffect(() => {
+    if (!uart || !canCalibrate) return;
+    const id = setInterval(async () => {
+      try {
+        const d = await apiService.getDevice(device.id);
+        if (d?.meter_live) setLive(prev => ({ ...prev, meter_live: d.meter_live }));
+      } catch { /* the next tick tries again */ }
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, [uart, canCalibrate, device.id]);
+
   const phases = mode === 'single' ? 1 : 3;
-  const vNums = v.slice(0, phases).map(Number);
-  const iNums = i.slice(0, phases).map(s => (s.trim() === '' ? NaN : Number(s)));  // empty must not count as 0 A
-  const calError = !vNums.every(x => inRange(x, CAL_V)) ? `Voltage must be ${CAL_V[0]}–${CAL_V[1]} V`
-    : !iNums.every(x => x === 0 || inRange(x, CAL_I)) ? `Current must be 0 (no load) or ${CAL_I[0]}–${CAL_I[1]} A` : null;
+  // Same limits as api/services/uart_meter.py: a phase needs over 50 V, current needs 1 A.
+  const reading = (key: string) => live.meter_live?.[key] ?? null;
+  const vOff = (n: number) => uart && !((reading(`v${n + 1}`) ?? 0) > 50);
+  const iOff = (n: number) => uart && (vOff(n) || !((reading(`i${n + 1}`) ?? 0) >= 1));
+  const vNums = v.slice(0, phases).map((s, n) => (vOff(n) ? 0 : Number(s)));
+  const iNums = i.slice(0, phases).map((s, n) => (iOff(n) ? 0
+    : s.trim() === '' && !uart ? NaN : Number(s)));  // on EM26, empty must not count as 0 A
+  const calError = !vNums.every(x => (uart && x === 0) || inRange(x, CAL_V)) ? `Voltage must be ${CAL_V[0]}–${CAL_V[1]} V`
+    : !iNums.every(x => x === 0 || inRange(x, CAL_I))
+      ? (uart ? `Current must be ${CAL_I[0]}–${CAL_I[1]} A` : `Current must be 0 (no load) or ${CAL_I[0]}–${CAL_I[1]} A`) : null;
+  const nothing = uart && [...vNums, ...iNums].every(x => x === 0);
 
   const sendCalibration = async () => {
     setBusy(true);
@@ -153,7 +175,9 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
         <div style={{ padding: 14, borderRadius: 12, border: `1px solid ${t.line}`, background: t.card2 }}>
           <div style={{ fontSize: 13, fontWeight: 600, color: t.ink, marginBottom: 4 }}>Calibration</div>
           <div style={{ fontSize: 12, color: t.ink2, marginBottom: 12 }}>
-            Put a known reference load on first. The meter recalibrates as soon as it receives this.
+            {uart
+              ? 'Enter only what you have just measured; leave the rest empty. Current needs a load of at least 1 A.'
+              : 'Put a known reference load on first. The meter recalibrates as soon as it receives this.'}
           </div>
 
           <div role="radiogroup" aria-label="Phases" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
@@ -168,13 +192,20 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
             <div key={n} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
               <div>
                 <label style={label} htmlFor={`cal-v${n + 1}`}>{phases === 1 ? 'Voltage (V)' : `Phase ${'ABC'[n]} voltage (V)`}</label>
-                <input id={`cal-v${n + 1}`} type="number" style={input} value={v[n]}
+                <input id={`cal-v${n + 1}`} type="number" style={input} value={vOff(n) ? '' : v[n]} disabled={vOff(n)}
                   onChange={e => setV(prev => prev.map((x, k) => (k === n ? e.target.value : x)))} />
+                {uart && <div style={{ fontSize: 11, color: t.ink2, marginTop: 4 }}>
+                  {reading(`v${n + 1}`) == null ? 'No readings in the last 2 minutes'
+                    : `Meter reads ${reading(`v${n + 1}`)!.toFixed(1)} V${vOff(n) ? ': phase not connected' : ''}`}
+                </div>}
               </div>
               <div>
                 <label style={label} htmlFor={`cal-i${n + 1}`}>{phases === 1 ? 'Current (A)' : `Phase ${'ABC'[n]} current (A)`}</label>
-                <input id={`cal-i${n + 1}`} type="number" style={input} value={i[n]}
+                <input id={`cal-i${n + 1}`} type="number" style={input} value={iOff(n) ? '' : i[n]} disabled={iOff(n)}
                   onChange={e => setI(prev => prev.map((x, k) => (k === n ? e.target.value : x)))} />
+                {uart && reading(`i${n + 1}`) != null && <div style={{ fontSize: 11, color: t.ink2, marginTop: 4 }}>
+                  Meter reads {reading(`i${n + 1}`)!.toFixed(2)} A{iOff(n) ? ': switch on a load of at least 1 A' : ''}
+                </div>}
               </div>
             </div>
           ))}
@@ -184,9 +215,9 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
             {live.is_online ? (
-              <button type="button" disabled={!!calError || busy || status === 'pending'} onClick={() => setConfirming(true)}
+              <button type="button" disabled={!!calError || nothing || busy || status === 'pending'} onClick={() => setConfirming(true)}
                 style={{ padding: '7px 16px', borderRadius: 999, border: 'none', cursor: calError ? 'not-allowed' : 'pointer',
-                  background: 'var(--brand-green)', color: '#fff', fontSize: 13, fontWeight: 600, opacity: calError || status === 'pending' ? 0.5 : 1 }}>
+                  background: 'var(--brand-green)', color: '#fff', fontSize: 13, fontWeight: 600, opacity: calError || nothing || status === 'pending' ? 0.5 : 1 }}>
                 Calibrate meter
               </button>
             ) : (
@@ -199,7 +230,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
 
           {cal?.requested_at && (
             <div style={{ fontSize: 12, color: t.ink2, marginTop: 10, fontFamily: '"Fira Code", monospace' }}>
-              Last: {cal.mode === 'three' ? 'three-phase' : 'single-phase'} · {cal.v1}/{cal.v2}/{cal.v3} V · {cal.i1}/{cal.i2}/{cal.i3} A
+              Last: {cal.mode === 'three' ? 'three-phase' : 'single-phase'} · {cal.v1 ?? '–'}/{cal.v2 ?? '–'}/{cal.v3 ?? '–'} V · {cal.i1 ?? '–'}/{cal.i2 ?? '–'}/{cal.i3 ?? '–'} A
               {' '}· {cal.requested_by || 'unknown'} · {fmt(cal.requested_at)}
             </div>
           )}

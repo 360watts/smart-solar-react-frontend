@@ -29,7 +29,7 @@ it('C1: single-phase shows only V1/I1, three-phase shows all six', () => {
 it('C2: out-of-range values disable Calibrate', () => {
   renderSection();
   fireEvent.change(screen.getByLabelText('Voltage (V)'), { target: { value: '400' } });
-  expect(screen.getByRole('alert').textContent).toMatch(/Voltage must be 100–300 V/);
+  expect(screen.getByRole('alert').textContent).toMatch(/Voltage must be 180–270 V/);
   expect((screen.getByText('Calibrate meter') as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(screen.getByLabelText('Voltage (V)'), { target: { value: '230' } });
   fireEvent.change(screen.getByLabelText('Current (A)'), { target: { value: '0.05' } });
@@ -84,4 +84,45 @@ it('C6: calibration hidden when not allowed; interval still shown', () => {
   renderSection({}, false);
   expect(screen.queryByText('Calibration')).toBeNull();
   expect(screen.getByLabelText(/How often the meter sends readings/)).not.toBeNull();
+});
+
+// docs/test-scenarios/uart-meter-calibration.md (backend repo)
+const UART = { meter_live: { v1: 228.4, i1: 0.04, v2: 0.1, i2: 0, v3: 0, i3: 0 } };
+const button = () => screen.getByText('Calibrate meter') as HTMLButtonElement;
+const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
+
+it('U16: UART form starts empty and sends skipped values as 0', async () => {
+  api.calibrateMeter.mockResolvedValue({ ...METER, ...UART });
+  renderSection(UART);
+  expect(field('Voltage (V)').value).toBe('');
+  expect(button().disabled).toBe(true);
+  fireEvent.change(field('Voltage (V)'), { target: { value: '231' } });
+  fireEvent.click(button());
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Calibrate' })); });
+  expect(api.calibrateMeter).toHaveBeenCalledWith(9, { mode: 'single', v: [231], i: [0] });
+});
+
+it('U17: low current is disabled with the reason; with a load, current alone can be sent', () => {
+  const { unmount } = renderSection(UART);
+  expect(field('Current (A)').disabled).toBe(true);
+  expect(screen.getByText(/switch on a load of at least 1 A/)).not.toBeNull();
+  expect(screen.getByText('Meter reads 228.4 V')).not.toBeNull();
+  unmount();
+  renderSection({ meter_live: { v1: 228, i1: 4.2 } });
+  fireEvent.change(field('Current (A)'), { target: { value: '4.3' } });
+  expect(button().disabled).toBe(false);
+});
+
+it('U18: silent meter disables the fields until a reading arrives', async () => {
+  jest.useFakeTimers();
+  try {
+    api.getDevice.mockResolvedValue({ meter_live: { v1: 229, i1: 0 } });
+    renderSection({ meter_live: { v1: null, i1: null } });
+    expect(field('Voltage (V)').disabled).toBe(true);
+    expect(screen.getByText('No readings in the last 2 minutes')).not.toBeNull();
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    expect(field('Voltage (V)').disabled).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
 });
