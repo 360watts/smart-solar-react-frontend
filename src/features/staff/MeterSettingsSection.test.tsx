@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import MeterSettingsSection, { MeterFields } from './MeterSettingsSection';
 import { apiService } from '../../services/api';
 
@@ -102,12 +102,11 @@ it('U16: UART form starts empty and sends skipped values as 0', async () => {
   expect(api.calibrateMeter).toHaveBeenCalledWith(9, { mode: 'single', v: [231], i: [0] });
 });
 
-it('U17: low current is disabled with the reason; with a load, current alone can be sent', () => {
-  const { unmount } = renderSection(UART);
-  expect(field('Current (A)').disabled).toBe(true);
-  expect(screen.getByText(/switch on a load of at least 1 A/)).not.toBeNull();
+it('U17: current is enabled at 0 A; current alone can be sent', () => {
+  renderSection(UART);
+  expect(field('Current (A)').disabled).toBe(false);
   expect(screen.getByText('Meter reads 228.4 V')).not.toBeNull();
-  unmount();
+  cleanup();
   renderSection({ meter_live: { v1: 228, i1: 4.2 } });
   fireEvent.change(field('Current (A)'), { target: { value: '4.3' } });
   expect(button().disabled).toBe(false);

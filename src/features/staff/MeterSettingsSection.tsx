@@ -89,10 +89,10 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
   }, [uart, canCalibrate, device.id]);
 
   const phases = mode === 'single' ? 1 : 3;
-  // Same limits as api/services/uart_meter.py: a phase needs over 50 V, current needs 1 A.
+  // Same limits as api/services/uart_meter.py: a phase needs over 50 V; current has no minimum.
   const reading = (key: string) => live.meter_live?.[key] ?? null;
   const vOff = (n: number) => uart && !((reading(`v${n + 1}`) ?? 0) > 50);
-  const iOff = (n: number) => uart && (vOff(n) || !((reading(`i${n + 1}`) ?? 0) >= 1));
+  const iOff = (n: number) => uart && vOff(n);
   const vNums = v.slice(0, phases).map((s, n) => (vOff(n) ? 0 : Number(s)));
   const iNums = i.slice(0, phases).map((s, n) => (iOff(n) ? 0
     : s.trim() === '' && !uart ? NaN : Number(s)));  // on EM26, empty must not count as 0 A
@@ -176,7 +176,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
           <div style={{ fontSize: 13, fontWeight: 600, color: t.ink, marginBottom: 4 }}>Calibration</div>
           <div style={{ fontSize: 12, color: t.ink2, marginBottom: 12 }}>
             {uart
-              ? 'Enter only what you have just measured; leave the rest empty. Current needs a load of at least 1 A.'
+              ? 'Enter only what you have just measured; leave the rest empty.'
               : 'Put a known reference load on first. The meter recalibrates as soon as it receives this.'}
           </div>
 
@@ -204,7 +204,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
                 <input id={`cal-i${n + 1}`} type="number" style={input} value={iOff(n) ? '' : i[n]} disabled={iOff(n)}
                   onChange={e => setI(prev => prev.map((x, k) => (k === n ? e.target.value : x)))} />
                 {uart && reading(`i${n + 1}`) != null && <div style={{ fontSize: 11, color: t.ink2, marginTop: 4 }}>
-                  Meter reads {reading(`i${n + 1}`)!.toFixed(2)} A{iOff(n) ? ': switch on a load of at least 1 A' : ''}
+                  Meter reads {reading(`i${n + 1}`)!.toFixed(2)} A
                 </div>}
               </div>
             </div>
