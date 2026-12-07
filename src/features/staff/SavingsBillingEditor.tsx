@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { DollarSign, Edit3, Check, X, RefreshCw, AlertCircle } from 'lucide-react';
+import { DollarSign, Edit3, Check, X, RefreshCw, AlertCircle, Download } from 'lucide-react';
 import { apiService, SiteSavingsData, UpdateSavingsRecordPayload } from '../../services/api';
 
 const PAYMENT_STATUS_OPTIONS = [
@@ -7,6 +7,32 @@ const PAYMENT_STATUS_OPTIONS = [
   { value: 'paid', label: 'Paid' },
   { value: 'overdue', label: 'Overdue' },
 ];
+
+// Official bill fields: form key, payload key, label, hint.
+const BILL_FIELDS = [
+  { key: 'importKwh', payload: 'bill_import_kwh', label: 'Units imported (kWh)', hint: 'Import reading for this period' },
+  { key: 'exportKwh', payload: 'bill_export_kwh', label: 'Units exported (kWh)', hint: 'Export reading for this period' },
+  { key: 'closingBankedKwh', payload: 'bill_closing_banked_kwh', label: 'Banked units carried forward (kWh)', hint: 'Closing banked units at the end of this period' },
+] as const;
+type BillKey = typeof BILL_FIELDS[number]['key'];
+
+/** Plain-language line for the "fetch now" result (backend reconcile_eb_bills counters). */
+export const fetchResultText = (r: Record<string, any>): string => {
+  if (r.enabled === false) return 'Bill fetching is not switched on for this server.';
+  if (r.fetched) return 'Bill found and saved.';
+  if (r.paid_no_amount) return 'TANGEDCO says the last bill is already paid, but gave no amount. Enter it from the bill.';
+  if (r.period_mismatch) return 'TANGEDCO returned a bill for a different period, so it was not saved.';
+  if (r.too_old) return 'This period closed too long ago to fetch. Enter the bill by hand.';
+  if (r.failed) return 'TANGEDCO did not answer. Try again later.';
+  return 'Nothing to fetch: this period already has a bill, or the site has no consumer number.';
+};
+
+// Where "home use" (the bill-without-solar quantity) came from (backend consumption.basis).
+const BASIS_LABEL: Record<string, string> = {
+  bill: 'from the bill',
+  whole_house: 'whole-house meters',
+  inverter_ev: 'inverter + EV only',
+};
 
 const fmt = (n: number | null | undefined, decimals = 2) =>
   n == null ? '—' : n.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -28,6 +54,10 @@ export default function SavingsBillingEditor({ siteId }: Props) {
   const [paymentStatus, setPaymentStatus] = useState('due');
   const [walletKwh, setWalletKwh] = useState('');
   const [anchor, setAnchor] = useState('');
+  const [readingDate, setReadingDate] = useState('');
+  const [bill, setBill] = useState<Record<BillKey, string>>({ importKwh: '', exportKwh: '', closingBankedKwh: '' });
+  const [fetching, setFetching] = useState(false);
+  const [fetchMsg, setFetchMsg] = useState<string | null>(null);
 
   const syncFields = (d: SiteSavingsData) => {
     setAnchor(d.billingAnchor ?? '');
@@ -35,6 +65,27 @@ export default function SavingsBillingEditor({ siteId }: Props) {
     setEbBill(d.electricityBill.amount != null ? String(d.electricityBill.amount) : '');
     setInvestment(d.investment.upfrontAmount != null ? String(d.investment.upfrontAmount) : '');
     setPaymentStatus(d.electricityBill.status || 'due');
+    const dc = d.electricityBill.discom;
+    setReadingDate(dc?.readingDate ?? '');
+    setBill({
+      importKwh: dc?.importKwh != null ? String(dc.importKwh) : '',
+      exportKwh: dc?.exportKwh != null ? String(dc.exportKwh) : '',
+      closingBankedKwh: dc?.closingBankedKwh != null ? String(dc.closingBankedKwh) : '',
+    });
+  };
+
+  const handleFetchNow = async () => {
+    setFetching(true);
+    setFetchMsg(null);
+    try {
+      const res = await apiService.fetchBillNow(siteId);
+      setFetchMsg(fetchResultText(res.result || {}));
+      if (res.data) { setData(res.data); syncFields(res.data); }
+    } catch (e: any) {
+      setFetchMsg(e?.message || 'Could not reach the server.');
+    } finally {
+      setFetching(false);
+    }
   };
 
   const load = async () => {
@@ -64,6 +115,13 @@ export default function SavingsBillingEditor({ siteId }: Props) {
       // Only send when changed, so saving a bill doesn't overwrite the ledger.
       const current = data?.energyWallet?.balanceKwh;
       if (walletKwh !== '' && parseFloat(walletKwh) !== current) payload.wallet_balance_kwh = parseFloat(walletKwh);
+      // Official bill figures: send only what changed; an emptied field is cleared.
+      const dc = data?.electricityBill.discom;
+      if (readingDate !== (dc?.readingDate ?? '')) payload.bill_reading_date = readingDate || null;
+      for (const f of BILL_FIELDS) {
+        const before = dc?.[f.key] != null ? String(dc[f.key]) : '';
+        if (bill[f.key] !== before) payload[f.payload] = bill[f.key] === '' ? null : parseFloat(bill[f.key]);
+      }
       if (anchor && anchor !== (data?.billingAnchor ?? '')) {
         // Config first: the cycle boundaries the record is built from depend on the anchor.
         await apiService.updateBillingConfig(siteId, { billing_anchor: anchor });
@@ -226,11 +284,15 @@ export default function SavingsBillingEditor({ siteId }: Props) {
             </span>
             <span style={badge}>
               <span style={pulse} />
-              MANUAL ENTRY
+              OPTIONAL · MANUAL ENTRY
             </span>
           </div>
           {!editing && !loading && !error && (
             <div style={{ display: 'flex', gap: 8 }}>
+              <button style={btnGhost} onClick={handleFetchNow} disabled={fetching}
+                title="Ask TANGEDCO for this period's bill once, now">
+                <Download size={13} /> {fetching ? 'Fetching…' : 'Bill received — fetch now'}
+              </button>
               <button style={btnGhost} onClick={load} title="Refresh" disabled={loading}>
                 <RefreshCw size={13} />
               </button>
@@ -266,7 +328,7 @@ export default function SavingsBillingEditor({ siteId }: Props) {
             {/* Energy snapshot */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 12, marginBottom: 14 }}>
               {[
-                { label: 'Load (billing basis)', val: `${fmt(data.consumption.loadUnits, 1)} kWh` },
+                { label: `Home use (${BASIS_LABEL[data.consumption.basis ?? ''] ?? 'meters'})`, val: `${fmt(data.consumption.totalUnitsWithoutSolar, 1)} kWh` },
                 { label: 'Solar Gen', val: `${fmt(data.consumption.solarUnits, 1)} kWh` },
                 { label: 'EB Import', val: `${fmt(data.consumption.ebImportUnits, 1)} kWh` },
                 { label: 'EB Export', val: `${fmt(data.consumption.ebExportUnits, 1)} kWh` },
@@ -357,6 +419,33 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                   </div>
                 </div>
                 <div>
+                  <div style={sectionLabel}>From the TANGEDCO bill</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                    <div>
+                      <div style={{ ...sectionLabel, letterSpacing: '0.06em' }}>Meter reading date</div>
+                      <input type="date" style={inputStyle} value={readingDate} onChange={e => setReadingDate(e.target.value)} />
+                    </div>
+                    {BILL_FIELDS.map(f => (
+                      <div key={f.key}>
+                        <div style={{ ...sectionLabel, letterSpacing: '0.06em' }}>{f.label}</div>
+                        <input
+                          type="number"
+                          step="0.001"
+                          min={f.key === 'closingBankedKwh' ? undefined : 0}
+                          style={inputStyle}
+                          value={bill[f.key]}
+                          onChange={e => setBill(b => ({ ...b, [f.key]: e.target.value }))}
+                          placeholder={f.hint}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                    Copy these from the bill for {data.electricityBill.period}. When the next period starts, the banked
+                    units you enter here become the wallet balance, instead of our estimate.
+                  </div>
+                </div>
+                <div>
                   <div style={sectionLabel}>Payment Status</div>
                   <select style={selectStyle} value={paymentStatus} onChange={e => setPaymentStatus(e.target.value)}>
                     {PAYMENT_STATUS_OPTIONS.map(o => (
@@ -394,12 +483,26 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                   <div style={sectionLabel}>Cumulative Savings</div>
                   <div style={{ ...valueAmt, color: 'var(--brand-green)' }}>₹{fmt(data.investment.savedAmount)}</div>
                 </div>
+                {data.electricityBill.discom && Object.values(data.electricityBill.discom).some(v => v != null) && (
+                  <div>
+                    <div style={sectionLabel}>From the TANGEDCO bill</div>
+                    <div style={{ ...valueMuted, fontSize: '0.8rem', lineHeight: 1.6 }}>
+                      {data.electricityBill.discom.readingDate && <div>Read on {data.electricityBill.discom.readingDate}</div>}
+                      <div>
+                        Import {fmt(data.electricityBill.discom.importKwh, 1)} · Export {fmt(data.electricityBill.discom.exportKwh, 1)} kWh
+                      </div>
+                      <div>Banked units carried forward: {fmt(data.electricityBill.discom.closingBankedKwh, 1)} kWh</div>
+                    </div>
+                  </div>
+                )}
                 {data.energyWallet && (
                   <div>
                     <div style={sectionLabel}>Energy Wallet (brought in)</div>
                     <div style={valueMuted}>
                       {fmt(data.energyWallet.balanceKwh, 1)} kWh
-                      <span style={{ color: 'rgba(255,255,255,0.3)' }}> → {fmt(data.energyWallet.projectedBalanceKwh, 1)} projected</span>
+                      <span style={{ color: 'rgba(255,255,255,0.3)' }}>
+                        {' '}→ {fmt(data.energyWallet.projectedBalanceKwh, 1)} {data.energyWallet.projectedFromBill ? 'from the bill' : 'projected'}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -412,10 +515,11 @@ export default function SavingsBillingEditor({ siteId }: Props) {
               </div>
             )}
 
-            {/* Tariff footnote */}
-            <div style={{ marginTop: 16, fontSize: '0.75rem', color: 'rgba(255,255,255,0.2)', letterSpacing: '0.04em' }}>
-              Pending Setu BBPS integration for EB bill auto-fetch
-            </div>
+            {fetchMsg && (
+              <div role="status" style={{ marginTop: 16, fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)' }}>
+                {fetchMsg}
+              </div>
+            )}
           </>
         )}
       </div>

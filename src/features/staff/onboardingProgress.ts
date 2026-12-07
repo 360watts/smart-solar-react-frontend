@@ -12,28 +12,28 @@ export interface OnboardingData {
   owner: { first_name?: string; email?: string; mobile_number?: string; address?: string } | null;
   site: Record<string, any> | null;
   profile: Record<string, any> | null;
-  savings: { energyWallet?: { balanceKwh: number } } | null;
-  billingAnchor: string | null;
 }
 
-/** `withSavings: false` drops the savings-backed items (anchor, wallet) for people who can't see billing. */
-export function sectionProgress(d: OnboardingData, withSavings = true): Record<SectionKey, { filled: number; total: number }> {
+/**
+ * A section with total 0 has nothing required of this person or site. `withCustomer: false` is for
+ * people who can't see customer details. The Savings & Billing manual entry is optional: never counted.
+ */
+export function sectionProgress(d: OnboardingData, withCustomer = true): Record<SectionKey, { filled: number; total: number }> {
   const count = (vals: unknown[]) => ({ filled: vals.filter(filled).length, total: vals.length });
   const o = d.owner ?? {};
   const s = d.site ?? {};
   const p = d.profile ?? {};
+  const gridTied = s.grid_type !== 'off_grid';
   return {
-    customer: count([o.first_name, o.email, o.mobile_number, o.address]),
-    site: count(SITE_FIELDS.map(k => s[k])),
+    customer: count(withCustomer ? [o.first_name, o.email, o.mobile_number, o.address] : []),
+    // off-grid sites have no net metering, so no commissioning date or EB account
+    site: count(SITE_FIELDS.filter(k => gridTied || k !== 'commissioned_on').map(k => s[k])),
     // appliances: any answer counts, including an explicit "none" (0 is a real answer here)
     appliances: {
-      filled: [p.num_ac_units, p.num_geysers, p.num_ev_chargers, p.ac_units_on_inverter, p.appliance_notes]
+      filled: [p.num_ac_units, p.num_geysers, p.num_ev_chargers, p.ac_units_on_inverter]
         .filter(v => v !== null && v !== undefined).length,
-      total: 5,
+      total: 4,
     },
-    billing: count([
-      ...(withSavings ? [d.billingAnchor, d.savings?.energyWallet?.balanceKwh] : []),
-      s.eb_consumer_number, s.eb_registered_mobile,
-    ]),
+    billing: count(gridTied ? [s.eb_consumer_number, s.eb_registered_mobile] : []),
   };
 }

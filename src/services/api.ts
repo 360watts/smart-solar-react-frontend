@@ -2389,6 +2389,11 @@ class ApiService {
     });
     return res.data ?? res;
   }
+
+  /** "Bill received, fetch now": one forced bill-service call for the site, then fresh figures. */
+  async fetchBillNow(siteId: string): Promise<{ result: Record<string, any>; data: SiteSavingsData }> {
+    return this.request(`/sites/${siteId}/savings/fetch-bill/`, { method: 'POST' });
+  }
 }
 
 export const apiService = new ApiService();
@@ -2407,6 +2412,13 @@ export interface SiteSavingsData {
     period: string;
     billingMonths: number;
     status: string;
+    /** Copied by staff from the official TANGEDCO bill; all null until entered. */
+    discom?: {
+      readingDate: string | null;
+      importKwh: number | null;
+      exportKwh: number | null;
+      closingBankedKwh: number | null;
+    };
   };
   consumption: {
     totalUnitsWithoutSolar: number;
@@ -2415,11 +2427,14 @@ export interface SiteSavingsData {
     ebImportUnits: number;
     ebExportUnits: number;
     evUnits: number;
+    /** 'bill' | 'whole_house' | 'inverter_ev': where totalUnitsWithoutSolar came from */
+    basis?: string;
   };
   billingAnchor?: string | null;
   energyWallet?: {
     balanceKwh: number;
     projectedBalanceKwh: number;
+    projectedFromBill?: boolean;
   };
   savings: {
     billWithoutSolar: number;
@@ -2441,6 +2456,10 @@ export interface UpdateSavingsRecordPayload {
   upfront_investment?: number;
   payment_status?: string;
   wallet_balance_kwh?: number;
+  bill_reading_date?: string | null;
+  bill_import_kwh?: number | null;
+  bill_export_kwh?: number | null;
+  bill_closing_banked_kwh?: number | null;
 }
 
 // ─── Hardware Health ──────────────────────────────────────────────────────────

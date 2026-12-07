@@ -75,7 +75,6 @@ export default function SiteOnboarding() {
   const [site, setSite] = useState<any | null>(null);
   const [owner, setOwner] = useState<any | null>(null);
   const [profile, setProfile] = useState<SiteProfile | null>(null);
-  const [savings, setSavings] = useState<any | null>(null);
   const [errors, setErrors] = useState<Partial<Record<SectionKey, string>>>({});
   const [busy, setBusy] = useState<SectionKey | null>(null);
 
@@ -86,10 +85,9 @@ export default function SiteOnboarding() {
 
   const load = useCallback(async (id: string) => {
     setErrors({});
-    setSite(null); setOwner(null); setProfile(null); setSavings(null);
-    const [s, p, sv] = await Promise.allSettled([
+    setSite(null); setOwner(null); setProfile(null);
+    const [s, p] = await Promise.allSettled([
       apiService.getSiteStaffDetail(id), apiService.getSiteProfile(id),
-      canBilling ? apiService.getSiteSavings(id) : Promise.resolve(null),
     ]);
     const errs: Partial<Record<SectionKey, string>> = {};
     let o: any = null;
@@ -99,7 +97,6 @@ export default function SiteOnboarding() {
       setOwner(o);
     } else errs.site = 'Could not load site details.';
     if (p.status === 'fulfilled') setProfile(p.value); else errs.appliances = 'Could not load appliance details.';
-    if (sv.status === 'fulfilled') setSavings(sv.value); else if (canBilling) errs.billing = 'Could not load billing details.';
     setErrors(errs);
     const next = {
       customer: toDraft(o, CUSTOMER_FIELDS),
@@ -107,7 +104,7 @@ export default function SiteOnboarding() {
       appliances: toDraft(p.status === 'fulfilled' ? p.value : null, APPLIANCE_FIELDS),
     };
     setDrafts(next); setSaved(next);
-  }, [canBilling, canUsers]);
+  }, [canUsers]);
 
   useEffect(() => { if (siteId) load(siteId); }, [siteId, load]);
 
@@ -135,8 +132,7 @@ export default function SiteOnboarding() {
     owner: owner && { ...owner, ...drafts.customer },
     site: site && { ...site, ...drafts.site },
     profile: profile && { ...profile, ...Object.fromEntries(Object.entries(drafts.appliances).map(([k, v]) => [k, v === '' ? null : v])) },
-    savings, billingAnchor: savings?.billingAnchor ?? null,
-  } as OnboardingData, canBilling), [owner, site, profile, savings, drafts, canBilling]);
+  } as OnboardingData, canUsers), [owner, site, profile, drafts, canUsers]);
 
   const filteredSites = sites.filter(s =>
     `${s.site_id} ${s.display_name ?? ''}`.toLowerCase().includes(query.toLowerCase()));
@@ -169,14 +165,17 @@ export default function SiteOnboarding() {
     <div className="[display:grid] grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-x-7 gap-y-5">
       {defs.map(d => {
         const val = drafts[k][d.key] ?? '';
-        const needed = val === '' && d.type !== 'select';
+        const offGrid = drafts.site.grid_type === 'off_grid';
+        const optional = d.key === 'appliance_notes'
+          || (offGrid && (d.key === 'commissioned_on' || d.key.startsWith('eb_')));
+        const needed = val === '' && d.type !== 'select' && !optional;
         const set = (v: string) => setDrafts(x => ({ ...x, [k]: { ...x[k], [d.key]: v } }));
         return (
           <label key={d.key} className="block">
             <span className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-foreground">
               {d.label}
               <span className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-semibold ${needed ? 'bg-needed-soft text-needed-ink' : 'bg-done-soft text-done-ink'}`}>
-                {needed ? 'Needed' : 'Done'}
+                {needed ? 'Needed' : val === '' && optional ? 'Optional' : 'Done'}
               </span>
             </span>
             {d.type === 'select' ? (
@@ -274,7 +273,7 @@ export default function SiteOnboarding() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px] font-semibold text-foreground">{x.title}</span>
                       <span className="block text-[0.8125rem] tabular-nums text-muted-foreground">
-                        {x.key === 'customer' && !canUsers ? 'Admin only' : `${p.filled} of ${p.total} filled`}
+                        {x.key === 'customer' && !canUsers ? 'Admin only' : p.total === 0 ? 'Not needed' : `${p.filled} of ${p.total} filled`}
                       </span>
                     </span>
                   </button>
