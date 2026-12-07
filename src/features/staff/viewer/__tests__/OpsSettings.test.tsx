@@ -162,6 +162,18 @@ it('M1/M2 interval validation and apply', async () => {
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Apply' }));
   await waitFor(() => expect(api.updateDevice).toHaveBeenCalledWith(47, { meter_publish_interval_ms: 10000 }));
 });
+it('M2c UART meter: 0.25 to 60 s, quick picks, no offline interval', async () => {
+  api.getDevice.mockResolvedValue({ auto_reboot_enabled: false, logs_enabled: false, meter_publish_interval_ms: null, meter_live: { v1: 230 } });
+  view(em);
+  const iv = await screen.findByLabelText('Publish interval (seconds)');
+  expect(screen.queryByLabelText('Offline storage interval (seconds)')).toBeNull();
+  fireEvent.change(iv, { target: { value: '61' } });
+  expect(screen.getByText('Enter 0.25 to 60 seconds')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '0.25 s' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Apply' }));
+  await waitFor(() => expect(api.updateDevice).toHaveBeenCalledWith(47, { meter_publish_interval_ms: 250 }));
+});
 it('M2b offline storage interval validation and apply', async () => {
   view(em);
   const ov = await screen.findByLabelText('Offline storage interval (seconds)');

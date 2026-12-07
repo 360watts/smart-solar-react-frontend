@@ -78,7 +78,10 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
   const val = <K extends keyof Draft>(k: K) => (k in draft ? draft[k] : base[k]) as Required<Draft>[K];
   const stage = (k: keyof Draft, v: any) => setDraft(d => { const n = { ...d, [k]: v }; if (v === base[k]) delete n[k]; return n; });
   const keys = Object.keys(draft) as (keyof Draft)[];
-  const badMs = (k: 'iv' | 'ov') => k in draft && draft[k] != null && !(draft[k]! >= INTERVAL_S[0] * 1000 && draft[k]! <= INTERVAL_S[1] * 1000);
+  // UART meter (V1 gateway): 0.25 to 60 s, no offline interval. Keep in sync with api/services/uart_meter.py INTERVAL_MS_RANGE.
+  const uart = !!cur.meter_live;
+  const [lo, hi] = uart ? [0.25, 60] : INTERVAL_S;
+  const badMs = (k: 'iv' | 'ov') => k in draft && draft[k] != null && !(draft[k]! >= lo * 1000 && draft[k]! <= hi * 1000);
   const ivBad = badMs('iv'), ovBad = badMs('ov');
   const staged = (k: keyof Draft) => k in draft;
   const ops = data && data !== 'failed' ? data.ops : [];
@@ -215,23 +218,24 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
           </div>
         </>)}
 
-        {grp === 'meter' && sec('Meter', '3 settings', 'os-h3', <>
-          <Row label="Publish interval" help={`How often the meter sends readings. ${INTERVAL_S[0]} to ${INTERVAL_S[1]} seconds, empty for the meter default.`} st={chip('meter_interval', 'iv')}>
+        {grp === 'meter' && sec('Meter', uart ? '2 settings' : '3 settings', 'os-h3', <>
+          <Row label="Publish interval" help={`How often the meter sends readings. ${lo} to ${hi} seconds, empty for the meter default.`} st={chip('meter_interval', 'iv')}>
             <div className="os-unit">
-              <input className={`os-in${staged('iv') ? ' chg' : ''}`} type="number" aria-label="Publish interval (seconds)" min={INTERVAL_S[0]} max={INTERVAL_S[1]} placeholder={`${DEFAULT_ONLINE_S} (default)`}
+              <input className={`os-in${staged('iv') ? ' chg' : ''}`} type="number" aria-label="Publish interval (seconds)" min={lo} max={hi} step={uart ? 0.05 : 1} placeholder={`${DEFAULT_ONLINE_S} (default)`}
                 value={val('iv') == null ? '' : String(val('iv')! / 1000)} onChange={e => stage('iv', e.target.value === '' ? null : Math.round(Number(e.target.value) * 1000))} />
               <span className="ops-meta">seconds</span>
+              {uart && [0.25, 1, 5].map(x => <button key={x} type="button" className="ops-btn" onClick={() => stage('iv', x * 1000)}>{x} s</button>)}
             </div>
-            {ivBad && <span role="alert" className="ops-meta os-bad">Enter {INTERVAL_S[0]} to {INTERVAL_S[1]} seconds</span>}
+            {ivBad && <span role="alert" className="ops-meta os-bad">Enter {lo} to {hi} seconds</span>}
           </Row>
-          <Row label="Offline storage interval" help={`While it has no connection, the meter stores a reading this often and sends them when it is back. ${INTERVAL_S[0]} to ${INTERVAL_S[1]} seconds, empty for the meter default.`} st={chip('meter_interval', 'ov')}>
+          {!uart && <Row label="Offline storage interval" help={`While it has no connection, the meter stores a reading this often and sends them when it is back. ${INTERVAL_S[0]} to ${INTERVAL_S[1]} seconds, empty for the meter default.`} st={chip('meter_interval', 'ov')}>
             <div className="os-unit">
               <input className={`os-in${staged('ov') ? ' chg' : ''}`} type="number" aria-label="Offline storage interval (seconds)" min={INTERVAL_S[0]} max={INTERVAL_S[1]} placeholder={`${DEFAULT_OFFLINE_S} (default)`}
                 value={val('ov') == null ? '' : String(val('ov')! / 1000)} onChange={e => stage('ov', e.target.value === '' ? null : Math.round(Number(e.target.value) * 1000))} />
               <span className="ops-meta">seconds</span>
             </div>
             {ovBad && <span role="alert" className="ops-meta os-bad">Enter {INTERVAL_S[0]} to {INTERVAL_S[1]} seconds</span>}
-          </Row>
+          </Row>}
           <Row label="Calibration" help="Put a known reference load on first. The meter recalibrates as soon as it receives this." st={chip('meter_calibrate')}>
             {dev.is_online
               ? <button type="button" className="ops-btn pri" disabled={!!calError || busy} onClick={() => setAsk('cal')}>Calibrate meter</button>

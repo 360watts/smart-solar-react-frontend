@@ -27,6 +27,7 @@ Only settings that exist in the backend for a viewer. The backend has no batch e
 | C3 | Chips | op never recorded | render | no chip (no invented state) | unit | P1 | passing |
 | M1 | Meter | meter | enter 0 or 4000 seconds | "Enter 1 to 3600 seconds", Review and apply disabled | unit | P0 | passing |
 | M2 | Meter | meter, 10 s staged | confirm | updateDevice(id, {meter_publish_interval_ms: 10000}) | unit | P0 | passing |
+| M2c | Meter | UART meter (meter_live set) | open Settings | interval accepts 0.25 to 60 s with 0.25/1/5 s picks, 61 s rejected, no offline row; 0.25 s sends 250 | unit | P1 | passing |
 | M3 | Meter | meter online, valid values | Calibrate meter, confirm dialog | calibrateMeter(id, {mode, v, i}) called only after confirming | unit | P0 | passing |
 | M4 | Meter | out-of-range voltage | type 50 V | message, Calibrate disabled | unit | P1 | passing |
 | M5 | Meter | meter offline | render | calibration button replaced by "needs the meter online" | unit | P1 | passing |
