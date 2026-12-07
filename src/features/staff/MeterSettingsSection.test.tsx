@@ -112,6 +112,16 @@ it('U17: current is enabled at 0 A; current alone can be sent', () => {
   expect(button().disabled).toBe(false);
 });
 
+it('U17b: a phase with no voltage still lets current be calibrated', async () => {
+  renderSection({ meter_live: { v1: 0.3, i1: 0.4 } });
+  expect(field('Voltage (V)').disabled).toBe(true);
+  expect(field('Current (A)').disabled).toBe(false);
+  fireEvent.change(field('Current (A)'), { target: { value: '0.5' } });
+  await act(async () => { fireEvent.click(button()); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Calibrate' })); });
+  expect(api.calibrateMeter).toHaveBeenCalledWith(9, { mode: 'single', v: [0], i: [0.5] });
+});
+
 it('U18: silent meter disables the fields until a reading arrives', async () => {
   jest.useFakeTimers();
   try {

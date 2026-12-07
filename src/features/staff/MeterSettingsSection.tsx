@@ -89,13 +89,11 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
   }, [uart, canCalibrate, device.id]);
 
   const phases = mode === 'single' ? 1 : 3;
-  // Same limits as api/services/uart_meter.py: a phase needs over 50 V; current has no minimum.
+  // Same limits as api/services/uart_meter.py: voltage needs a phase over 50 V; current needs no voltage and has no minimum.
   const reading = (key: string) => live.meter_live?.[key] ?? null;
   const vOff = (n: number) => uart && !((reading(`v${n + 1}`) ?? 0) > 50);
-  const iOff = (n: number) => uart && vOff(n);
   const vNums = v.slice(0, phases).map((s, n) => (vOff(n) ? 0 : Number(s)));
-  const iNums = i.slice(0, phases).map((s, n) => (iOff(n) ? 0
-    : s.trim() === '' && !uart ? NaN : Number(s)));  // on EM26, empty must not count as 0 A
+  const iNums = i.slice(0, phases).map(s => (s.trim() === '' && !uart ? NaN : Number(s)));  // on EM26, empty must not count as 0 A
   const calError = !vNums.every(x => (uart && x === 0) || inRange(x, CAL_V)) ? `Voltage must be ${CAL_V[0]}–${CAL_V[1]} V`
     : !iNums.every(x => x === 0 || inRange(x, CAL_I))
       ? (uart ? `Current must be ${CAL_I[0]}–${CAL_I[1]} A` : `Current must be 0 (no load) or ${CAL_I[0]}–${CAL_I[1]} A`) : null;
@@ -201,7 +199,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
               </div>
               <div>
                 <label style={label} htmlFor={`cal-i${n + 1}`}>{phases === 1 ? 'Current (A)' : `Phase ${'ABC'[n]} current (A)`}</label>
-                <input id={`cal-i${n + 1}`} type="number" style={input} value={iOff(n) ? '' : i[n]} disabled={iOff(n)}
+                <input id={`cal-i${n + 1}`} type="number" style={input} value={i[n]}
                   onChange={e => setI(prev => prev.map((x, k) => (k === n ? e.target.value : x)))} />
                 {uart && reading(`i${n + 1}`) != null && <div style={{ fontSize: 11, color: t.ink2, marginTop: 4 }}>
                   Meter reads {reading(`i${n + 1}`)!.toFixed(2)} A
