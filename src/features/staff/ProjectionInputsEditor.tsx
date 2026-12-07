@@ -24,6 +24,14 @@ export const coverText = (value: string): string | null => {
   return `covers mid-${MONTHS[(read + 10) % 12]} – mid-${MONTHS[read]}`;
 };
 
+/** Rows with only one of month and units filled: saving would silently drop them. */
+export const incompleteRows = (rows: BillRow[]): number =>
+  rows.filter(r => !r.period.trim() !== !r.units.trim()).length;
+
+/** The amber prompt: the customer sees only a rough year range and staff haven't given the inputs that fix it. */
+export const needsInputsPrompt = (projection: BreakEvenProjection | null | undefined, cfg: BillingConfig): boolean =>
+  projection?.confidence === 'low' && !cfg.quotation && cfg.pre_solar_bills.length < 6;
+
 /** Rows with a month and units; blank rows are dropped. */
 export const billsPayload = (rows: BillRow[]): PreSolarBill[] =>
   rows.filter(r => r.period.trim() && r.units.trim()).map(r => ({ period: r.period.trim(), units: parseFloat(r.units) }));
@@ -83,6 +91,10 @@ export default function ProjectionInputsEditor({ siteId, onSaved, projection }: 
   }, [siteId]);
 
   const save = async () => {
+    if (incompleteRows(rows)) {
+      setErr('Each bill needs both a month and its units (or remove the row).');
+      return;
+    }
     setSaving(true);
     setErr(null);
     try {
@@ -114,7 +126,7 @@ export default function ProjectionInputsEditor({ siteId, onSaved, projection }: 
         <div style={label}>Break-even projection inputs</div>
         {!editing && <button style={btn} onClick={() => setEditing(true)}><Edit3 size={12} /> Edit</button>}
       </div>
-      {projection?.confidence === 'low' && !cfg.quotation && cfg.pre_solar_bills.length < 6 && (
+      {needsInputsPrompt(projection, cfg) && (
         <div role="status" style={{ ...hint, color: '#E9B949', marginTop: 0, marginBottom: 10 }}>
           The customer sees only a rough year range: link the quotation, or add the 6 bills from the year before solar.
         </div>
@@ -125,7 +137,10 @@ export default function ProjectionInputsEditor({ siteId, onSaved, projection }: 
           <div>Quotation: {cfg.quotation ? `${cfg.quotation.quote_number} · ${cfg.quotation.readings} bills before solar · ₹${cfg.quotation.net_investment.toLocaleString('en-IN')}` : 'none linked'}</div>
           <div>Bills before solar entered here: {cfg.pre_solar_bills.length ? cfg.pre_solar_bills.map(b => `${b.period} ${b.units}`).join(', ') : 'none'}</div>
           <div>Running cost: ₹{cfg.running_cost_per_year.toLocaleString('en-IN')} a year</div>
-          <div>Subsidy still to come: {cfg.subsidy_pending_amount != null ? `₹${cfg.subsidy_pending_amount.toLocaleString('en-IN')}${cfg.subsidy_expected_on ? ` by ${cfg.subsidy_expected_on}` : ''}` : 'none'}</div>
+          <div>Subsidy still to come: {cfg.subsidy_pending_amount != null
+            ? `₹${cfg.subsidy_pending_amount.toLocaleString('en-IN')}${cfg.subsidy_expected_on ? ` by ${cfg.subsidy_expected_on}`
+              : cfg.subsidy_assumed_on ? ` by ${cfg.subsidy_assumed_on} (assumed: installation + 90 days)` : ''}`
+            : 'none'}</div>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -180,6 +195,9 @@ export default function ProjectionInputsEditor({ siteId, onSaved, projection }: 
             <div>
               <div style={label}>Expected on</div>
               <input style={input} type="date" value={subsidyOn} onChange={e => setSubsidyOn(e.target.value)} />
+              {!subsidyOn && cfg.subsidy_assumed_on && (
+                <div style={hint}>Blank: counted on {cfg.subsidy_assumed_on} (installation + 90 days).</div>
+              )}
             </div>
           </div>
           {err && <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: '#E55A5A', fontSize: '0.8rem' }}><AlertCircle size={13} /> {err}</div>}

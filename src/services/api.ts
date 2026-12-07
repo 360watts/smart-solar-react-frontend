@@ -2484,6 +2484,7 @@ export interface BillingConfig {
   running_cost_per_year: number;
   subsidy_pending_amount: number | null;
   subsidy_expected_on: string | null;
+  subsidy_assumed_on?: string | null;   // installation + 90 days, used when no date is entered
 }
 
 export interface BillingConfigPayload {

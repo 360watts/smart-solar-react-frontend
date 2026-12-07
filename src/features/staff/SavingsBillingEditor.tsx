@@ -35,6 +35,11 @@ const BASIS_LABEL: Record<string, string> = {
   inverter_ev: 'inverter + EV only',
 };
 
+/** What the upfront box starts with: only a staff-entered cost, so saving another field can't store the placeholder
+ *  or the quotation's figure as an entered cost. */
+export const upfrontPrefill = (inv: SiteSavingsData['investment']): string =>
+  (inv.upfrontSource ?? 'staff') === 'staff' && inv.upfrontAmount != null ? String(inv.upfrontAmount) : '';
+
 const fmt = (n: number | null | undefined, decimals = 2) =>
   n == null ? '—' : n.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
@@ -64,10 +69,7 @@ export default function SavingsBillingEditor({ siteId }: Props) {
     setAnchor(d.billingAnchor ?? '');
     setWalletKwh(d.energyWallet ? String(d.energyWallet.balanceKwh) : '');
     setEbBill(d.electricityBill.amount != null ? String(d.electricityBill.amount) : '');
-    // Only a staff-entered cost pre-fills the box: saving must not turn the placeholder or the quotation's figure
-    // into an entered cost.
-    const staffCost = (d.investment.upfrontSource ?? 'staff') === 'staff';
-    setInvestment(staffCost && d.investment.upfrontAmount != null ? String(d.investment.upfrontAmount) : '');
+    setInvestment(upfrontPrefill(d.investment));
     setPaymentStatus(d.electricityBill.status || 'due');
     const dc = d.electricityBill.discom;
     setReadingDate(dc?.readingDate ?? '');

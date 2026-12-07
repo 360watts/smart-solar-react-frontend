@@ -1,5 +1,5 @@
-import { fetchResultText } from './SavingsBillingEditor';
-import { billsPayload, coverText, projectionText, toMonthInput } from './ProjectionInputsEditor';
+import { fetchResultText, upfrontPrefill } from './SavingsBillingEditor';
+import { billsPayload, coverText, incompleteRows, needsInputsPrompt, projectionText, toMonthInput } from './ProjectionInputsEditor';
 
 // Scenarios: smart-solar-django-backend/docs/test-scenarios/discom-bill-entry.md (Fetch now)
 describe('fetchResultText', () => {
@@ -40,5 +40,33 @@ describe('pre-solar bill months', () => {
     expect(coverText('2025-12')).toBe('covers mid-Oct – mid-Dec');
     expect(coverText('2026-02')).toBe('covers mid-Dec – mid-Feb');
     expect(coverText('')).toBeNull();
+  });
+});
+
+describe('staff safeguards', () => {
+  const inv = (upfrontSource?: 'staff' | 'quotation' | 'placeholder') => ({
+    upfrontAmount: 300000, savedAmount: 0, paybackPercentage: 0, remainingInvestment: 300000,
+    monthsToBreakEven: 0, breakEvenDate: 'Needs your system cost', upfrontSource,
+  });
+
+  it('pre-fills the upfront box only with a staff-entered cost', () => {
+    expect(upfrontPrefill(inv('placeholder'))).toBe('');
+    expect(upfrontPrefill(inv('quotation'))).toBe('');
+    expect(upfrontPrefill(inv('staff'))).toBe('300000');
+    expect(upfrontPrefill(inv())).toBe('300000');      // older backend: no source sent
+  });
+
+  it('asks for inputs only while the customer sees a rough range and nothing would fix it', () => {
+    const cfg = { quotation: null, pre_solar_bills: [] } as any;
+    const low = { confidence: 'low' } as any;
+    expect(needsInputsPrompt(low, cfg)).toBe(true);
+    expect(needsInputsPrompt({ confidence: 'medium' } as any, cfg)).toBe(false);
+    expect(needsInputsPrompt(low, { ...cfg, quotation: { quote_number: 'Q' } })).toBe(false);
+    expect(needsInputsPrompt(low, { ...cfg, pre_solar_bills: Array(6).fill({ period: 'Dec 2025', units: 1 }) })).toBe(false);
+  });
+
+  it('counts half-filled bill rows', () => {
+    expect(incompleteRows([{ period: '2025-12', units: '' }, { period: '', units: '' }, { period: '2026-02', units: '900' }])).toBe(1);
+    expect(incompleteRows([{ period: '', units: '500' }])).toBe(1);
   });
 });
