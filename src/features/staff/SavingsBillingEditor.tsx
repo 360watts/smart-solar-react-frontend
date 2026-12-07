@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DollarSign, Edit3, Check, X, RefreshCw, AlertCircle, Download } from 'lucide-react';
 import { apiService, SiteSavingsData, UpdateSavingsRecordPayload } from '../../services/api';
+import ProjectionInputsEditor, { projectionText } from './ProjectionInputsEditor';
 
 const PAYMENT_STATUS_OPTIONS = [
   { value: 'due', label: 'Due' },
@@ -364,6 +365,11 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                     ? `${data.investment.monthsToBreakEven} months`
                     : data.investment.breakEvenDate || '—'}
                 </div>
+                {projectionText(data.investment.projection) && (
+                  <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                    {projectionText(data.investment.projection)}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -478,6 +484,11 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                 <div>
                   <div style={sectionLabel}>Upfront Investment</div>
                   <div style={valueAmt}>₹{fmt(data.investment.upfrontAmount)}</div>
+                  {data.investment.upfrontSource && data.investment.upfrontSource !== 'staff' && (
+                    <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                      {data.investment.upfrontSource === 'quotation' ? 'from the linked quotation' : 'placeholder: enter the real cost'}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div style={sectionLabel}>Cumulative Savings</div>
@@ -514,6 +525,9 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                 </div>
               </div>
             )}
+
+            <div style={divider} />
+            <ProjectionInputsEditor siteId={siteId} onSaved={load} />
 
             {fetchMsg && (
               <div role="status" style={{ marginTop: 16, fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)' }}>

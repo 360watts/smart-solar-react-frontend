@@ -2375,7 +2375,12 @@ class ApiService {
     return res.data ?? res;
   }
 
-  async updateBillingConfig(siteId: string, payload: { billing_anchor?: string }): Promise<any> {
+  async getBillingConfig(siteId: string): Promise<BillingConfig> {
+    const res = await this.request(`/sites/${siteId}/savings/config/`);
+    return res.config;
+  }
+
+  async updateBillingConfig(siteId: string, payload: BillingConfigPayload): Promise<any> {
     return this.request(`/sites/${siteId}/savings/config/`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -2448,7 +2453,44 @@ export interface SiteSavingsData {
     remainingInvestment: number;
     monthsToBreakEven: number;
     breakEvenDate: string;
+    upfrontSource?: 'staff' | 'quotation' | 'placeholder';
+    // Seasonal projection (backend plan 2026-12-07); null when the straight line is used.
+    confidence?: 'high' | 'medium' | 'low' | null;
+    projection?: BreakEvenProjection | null;
   };
+}
+
+export interface BreakEvenProjection {
+  breakEvenDate: string | null;
+  earlyBreakEvenDate: string | null;
+  lateBreakEvenDate: string | null;
+  confidence: 'high' | 'medium' | 'low';
+  basis: string;
+  annualSavings: number;
+}
+
+export interface PreSolarBill { period: string; units: number }
+
+export interface QuotationSummary { quote_number: string; status: string; system_kw: number; net_investment: number }
+
+export interface BillingConfig {
+  billing_anchor: string | null;
+  tariff_plan_version: string;
+  quotation: (QuotationSummary & { readings: number }) | null;
+  quotation_candidates: QuotationSummary[];
+  pre_solar_bills: PreSolarBill[];
+  running_cost_per_year: number;
+  subsidy_pending_amount: number | null;
+  subsidy_expected_on: string | null;
+}
+
+export interface BillingConfigPayload {
+  billing_anchor?: string;
+  quotation?: string | null;
+  pre_solar_bills?: PreSolarBill[];
+  running_cost_per_year?: number | null;
+  subsidy_pending_amount?: number | null;
+  subsidy_expected_on?: string | null;
 }
 
 export interface UpdateSavingsRecordPayload {
