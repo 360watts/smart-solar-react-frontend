@@ -13,7 +13,8 @@ Settings and Firmware insides are filled by later work; this doc covers the shel
 | S4 | Sub-tabs | open Operations | render | four links: Actions, Settings, Firmware library, Logs (Logs last, href ?ops=logs) | unit | P0 | passing |
 | S5 | Logs | ?ops=logs, gateway | render | log files list (OpsLogFiles) and Gateway health (OpsHealth) shown; getDevice read once and passed as device; allowCheck true with device_control | unit | P0 | passing |
 | S6 | Logs | ?ops=logs, gateway, no device_control | render | Gateway health gets allowCheck false | unit | P0 | passing |
-| S7 | Logs | ?ops=logs, energy meter | render | one line "Energy meters have no remote logs."; no log list, no getDevice call | unit | P1 | passing |
+| S7 | Logs | ?ops=logs, EM26 energy meter (no `meter_live`) | render | one line "Energy meters have no remote logs."; no log list | unit | P1 | passing |
+| S8 | Logs | ?ops=logs, UART meter (`meter_live` present: a V1 gateway that uploads logs) | render | log files shown like a gateway (found 2026-12-07: device 47 has 3,463 files) | unit | P1 | passing |
 | LG1 | Logs toolbar | gateway, ?ops=logs | render | range chips Last 24 hours, Last 7 days, Custom; "Download all (N)"; no Fetch/Reset buttons; From/To hidden until Custom | unit | P0 | passing |
 | LG2 | Logs toolbar | click Last 7 days / Custom + Apply | click | getDeviceLogFiles called again with a from bound (offset 0); chip aria-pressed; Custom shows From and To, Apply fetches the typed range | unit | P0 | passing |
 | LG3 | Logs toolbar | Download all (N) | click | bulkDownloadLogFiles called with the applied range; disabled when no files | unit | P1 | passing |

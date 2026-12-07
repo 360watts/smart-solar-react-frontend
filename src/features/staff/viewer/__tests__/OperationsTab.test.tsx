@@ -71,11 +71,17 @@ describe('OperationsTab', () => {
     await waitFor(() => expect(mockActivity).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 47, device: { id: 47, logs_enabled: true } })));
   });
 
-  it('S7 meter Logs: one-line note only', async () => {
+  it('S7 EM26 meter Logs: one-line note only', async () => {
     view({ ...dev, device_type: 'energy_meter' }, '/x?ops=logs');
     expect(await screen.findByText('Energy meters have no remote logs')).toBeInTheDocument();
     expect(screen.queryByTestId('logscard')).toBeNull();
-    expect(apiService.getDevice).not.toHaveBeenCalled();
+  });
+
+  it('S8 UART meter Logs: log files like a gateway', async () => {
+    apiService.getDevice.mockResolvedValue({ id: 47, meter_live: { v1: 230 } });
+    view({ ...dev, device_type: 'energy_meter' }, '/x?ops=logs');
+    expect(await screen.findByTestId('logscard')).toBeInTheDocument();
+    expect(screen.queryByText('Energy meters have no remote logs')).toBeNull();
   });
 
   it('A2 meter shows restart, update and hard reset', async () => {
