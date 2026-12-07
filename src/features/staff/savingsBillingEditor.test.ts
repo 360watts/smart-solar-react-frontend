@@ -1,5 +1,5 @@
 import { fetchResultText } from './SavingsBillingEditor';
-import { billsPayload, projectionText } from './ProjectionInputsEditor';
+import { billsPayload, coverText, projectionText, toMonthInput } from './ProjectionInputsEditor';
 
 // Scenarios: smart-solar-django-backend/docs/test-scenarios/discom-bill-entry.md (Fetch now)
 describe('fetchResultText', () => {
@@ -23,9 +23,22 @@ describe('projection inputs', () => {
 
   it('describes the projected break-even with its range', () => {
     const p = { breakEvenDate: '2033-08-23', earlyBreakEvenDate: '2032-03-27', lateBreakEvenDate: null,
-      confidence: 'low' as const, basis: 'estimated', annualSavings: 68686 };
+      confidence: 'low' as const, basis: 'estimated', nextYearSavings: 68686 };
     expect(projectionText(p)).toMatch(/2033 \(.*2032 – beyond 25 years\), low confidence/);
     expect(projectionText({ ...p, breakEvenDate: null, earlyBreakEvenDate: null })).toBe('beyond 25 years, low confidence');
     expect(projectionText(null)).toBeNull();
+  });
+});
+
+describe('pre-solar bill months', () => {
+  it('round-trips the stored month through the month picker', () => {
+    expect(toMonthInput('Dec 2025')).toBe('2025-12');
+    expect(toMonthInput('2025-12')).toBe('2025-12');
+  });
+
+  it('says which months a bill covers', () => {
+    expect(coverText('2025-12')).toBe('covers mid-Oct – mid-Dec');
+    expect(coverText('2026-02')).toBe('covers mid-Dec – mid-Feb');
+    expect(coverText('')).toBeNull();
   });
 });

@@ -64,7 +64,10 @@ export default function SavingsBillingEditor({ siteId }: Props) {
     setAnchor(d.billingAnchor ?? '');
     setWalletKwh(d.energyWallet ? String(d.energyWallet.balanceKwh) : '');
     setEbBill(d.electricityBill.amount != null ? String(d.electricityBill.amount) : '');
-    setInvestment(d.investment.upfrontAmount != null ? String(d.investment.upfrontAmount) : '');
+    // Only a staff-entered cost pre-fills the box: saving must not turn the placeholder or the quotation's figure
+    // into an entered cost.
+    const staffCost = (d.investment.upfrontSource ?? 'staff') === 'staff';
+    setInvestment(staffCost && d.investment.upfrontAmount != null ? String(d.investment.upfrontAmount) : '');
     setPaymentStatus(d.electricityBill.status || 'due');
     const dc = d.electricityBill.discom;
     setReadingDate(dc?.readingDate ?? '');
@@ -391,7 +394,7 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                   />
                 </div>
                 <div>
-                  <div style={sectionLabel}>Upfront Investment (₹)</div>
+                  <div style={sectionLabel}>Upfront Investment (₹, after subsidy)</div>
                   <input
                     type="number"
                     min="0"
@@ -399,8 +402,12 @@ export default function SavingsBillingEditor({ siteId }: Props) {
                     style={inputStyle}
                     value={investment}
                     onChange={e => setInvestment(e.target.value)}
-                    placeholder="System installation cost"
+                    placeholder="What the customer paid, net of the PM Surya Ghar subsidy"
                   />
+                  <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                    If the subsidy hasn't arrived yet, still enter the cost after subsidy and add the amount under
+                    "Subsidy still to come" below. Leave blank to use the linked quotation.
+                  </div>
                 </div>
                 <div>
                   <div style={sectionLabel}>Latest EB bill date</div>
@@ -527,7 +534,7 @@ export default function SavingsBillingEditor({ siteId }: Props) {
             )}
 
             <div style={divider} />
-            <ProjectionInputsEditor siteId={siteId} onSaved={load} />
+            <ProjectionInputsEditor siteId={siteId} onSaved={load} projection={data.investment.projection} />
 
             {fetchMsg && (
               <div role="status" style={{ marginTop: 16, fontSize: '0.8rem', color: 'rgba(255,255,255,0.6)' }}>

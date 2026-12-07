@@ -2454,6 +2454,8 @@ export interface SiteSavingsData {
     monthsToBreakEven: number;
     breakEvenDate: string;
     upfrontSource?: 'staff' | 'quotation' | 'placeholder';
+    breakEvenNote?: string | null;
+    breakEvenStatus?: 'projected' | 'estimate_pending' | 'not_within_25_years' | 'paid_back' | 'needs_cost' | 'linear' | 'unknown';
     // Seasonal projection (backend plan 2026-12-07); null when the straight line is used.
     confidence?: 'high' | 'medium' | 'low' | null;
     projection?: BreakEvenProjection | null;
@@ -2466,7 +2468,7 @@ export interface BreakEvenProjection {
   lateBreakEvenDate: string | null;
   confidence: 'high' | 'medium' | 'low';
   basis: string;
-  annualSavings: number;
+  nextYearSavings: number;   // the next 12 months (6 cycles), projected
 }
 
 export interface PreSolarBill { period: string; units: number }
