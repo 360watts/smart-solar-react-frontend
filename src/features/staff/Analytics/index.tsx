@@ -85,12 +85,16 @@ export default function Analytics() {
   });
   const bySite = useMemo(() => {
     const groups = new Map<string, DeviceOption[]>();
+    // Plugs are not in the dropdown (they are listed in the site's Devices table and open from there); the one
+    // currently open stays so the select does not go blank.
+    const openPlug = scope?.kind === 'plug' ? scope.plugId : null;
     for (const d of devices) {
+      if (d.kind === 'plug' && d.id !== openPlug) continue;
       const k = d.siteId ?? '';
       groups.set(k, [...(groups.get(k) ?? []), d]);
     }
     return Array.from(groups.entries()).sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
-  }, [devices]);
+  }, [devices, scope]);
 
   return (
     <div>
@@ -100,7 +104,7 @@ export default function Analytics() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 8, background: tokens.surfaceMuted }}>
           <button style={segBtn(scope?.kind === 'site')} onClick={() => set({ device: null, plug: null, site: scope?.siteId ?? sites?.[0]?.site_id ?? null })}>Site</button>
-          <button style={segBtn(scope?.kind !== 'site')} onClick={() => { const d = devices.find(x => x.siteId === scope?.siteId) ?? devices[0]; if (d) pickDevice(d.kind, d.id); }}>Device</button>
+          <button style={segBtn(scope?.kind !== 'site')} onClick={() => { const gear = devices.filter(x => x.kind !== 'plug'); const d = gear.find(x => x.siteId === scope?.siteId) ?? gear[0]; if (d) pickDevice(d.kind, d.id); }}>Device</button>
         </div>
         {!scope || scope.kind === 'site' ? (
           <select aria-label="Site" style={selectStyle} value={scope?.siteId ?? ''} onChange={e => set({ site: e.target.value, device: null, plug: null })}>
