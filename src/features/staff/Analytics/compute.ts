@@ -2,10 +2,7 @@
 // Every formula here is documented in the plan doc alongside the verified field
 // names/response shapes it depends on — don't rename inputs without re-checking that.
 
-import type {
-  TelemetryRow, ForecastRow, DataQualityGap, EnergySummaryWindow,
-  FleetHealthReport, AnalyticsSite, FleetLeaderboardRow,
-} from './types';
+import type { TelemetryRow, ForecastRow, DataQualityGap, EnergySummaryWindow } from './types';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -355,27 +352,4 @@ export function computeCumulativeEnergy(rows: TelemetryRow[]): CumulativeEnergy 
   }
 
   return out;
-}
-
-// ─── Fleet leaderboard ────────────────────────────────────────────────────────
-
-export function buildFleetLeaderboard(
-  sites: Array<{ site: AnalyticsSite; weeklyPvGenKwh: number | null; availabilityPct: number | null; epiPct: number | null }>,
-  fleetHealth: FleetHealthReport | null,
-): FleetLeaderboardRow[] {
-  const alertsBySite = new Map<string, number>();
-  const devices = fleetHealth?.data?.devices ?? {};
-  for (const dev of Object.values(devices)) {
-    const count = dev.alerts?.total ?? 0;
-    alertsBySite.set(dev.site_id, (alertsBySite.get(dev.site_id) ?? 0) + count);
-  }
-
-  return sites.map(({ site, weeklyPvGenKwh, availabilityPct, epiPct }) => ({
-    siteId: site.site_id,
-    displayName: site.display_name,
-    specificYieldKwhPerKwp: computeSpecificYield(weeklyPvGenKwh, site.capacity_kw),
-    availabilityPct,
-    alertCount: alertsBySite.get(site.site_id) ?? 0,
-    epiPct,
-  }));
 }

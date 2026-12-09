@@ -1844,6 +1844,36 @@ class ApiService {
   }
 
   /** One device's own readings (status, latest, 5-min history), with or without a site. */
+  // ── Analytics page (admin) — backend docs/superpowers/specs/2026-12-09-technical-analytics-design.md ──
+  private analyticsQuery(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): string {
+    const q = new URLSearchParams();
+    if (scope.deviceId != null) q.set('device_id', String(scope.deviceId));
+    else if (scope.siteId) q.set('site_id', scope.siteId);
+    if (start) q.set('start', start);
+    if (end) q.set('end', end);
+    return q.toString();
+  }
+
+  async getAnalyticsDevices(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): Promise<any> {
+    return this.request(`/analytics/devices/?${this.analyticsQuery(scope, start, end)}`);
+  }
+
+  async getAnalyticsDeviceDetail(deviceId: number, start?: string, end?: string): Promise<any> {
+    return this.request(`/analytics/devices/${deviceId}/detail/?${this.analyticsQuery({}, start, end)}`);
+  }
+
+  async getAnalyticsElectrical(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): Promise<any> {
+    return this.request(`/analytics/electrical/?${this.analyticsQuery(scope, start, end)}`);
+  }
+
+  async getDailyReports(siteId: string): Promise<{ reports: { date: string; has_narrative: boolean; headline: string | null }[] }> {
+    return this.request(`/analytics/daily-reports/?site_id=${encodeURIComponent(siteId)}`);
+  }
+
+  async getDailyReport(siteId: string, date: string): Promise<any> {
+    return this.request(`/analytics/daily-reports/${encodeURIComponent(siteId)}/${date}/`);
+  }
+
   async getDeviceDashboard(deviceId: number, hours = 24): Promise<any> {
     return this.request(`/devices/${deviceId}/dashboard/?hours=${hours}`);
   }

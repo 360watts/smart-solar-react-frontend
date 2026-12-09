@@ -3,7 +3,6 @@
 // see the plan doc for the source-of-truth trail (do not rename without re-verifying).
 
 export type AnalyticsWindow = '24h' | '7d' | '30d' | 'custom';
-export type AnalyticsMode = 'fleet' | 'site';
 
 /** Slim site record shape used across Analytics — mirrors Dashboard.tsx's local `Site`. */
 export interface AnalyticsSite {
@@ -65,31 +64,4 @@ export interface EnergySummaryCombined {
     weekly?: EnergySummaryWindow;
     monthly?: EnergySummaryWindow;
   };
-}
-
-/** apiService.getFleetHealthReport() response — devices keyed by serial, not site. */
-export interface FleetHealthReport {
-  data?: {
-    fleet_summary?: {
-      total_alerts?: number;
-      critical_alerts?: number;
-      warning_alerts?: number;
-      unresolved_alerts?: number;
-    };
-    devices?: Record<string, {
-      site_id: string;
-      is_online: boolean;
-      alerts?: { total: number; by_fault_code?: Record<string, number> };
-      telemetry?: { data_completeness_pct?: number };
-    }>;
-  };
-}
-
-export interface FleetLeaderboardRow {
-  siteId: string;
-  displayName: string;
-  specificYieldKwhPerKwp: number | null;
-  availabilityPct: number | null;
-  alertCount: number;
-  epiPct: number | null;
 }
