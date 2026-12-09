@@ -11,7 +11,7 @@ export interface Why {
   state: string; at: string; power_cut: boolean; only_this: boolean | null; // null: no other devices to compare
   poller: { wifi_signal_dbm: number | null; under_voltage: boolean | null } | null;
   last: { timestamp: string; power_w: number | null; switch_on: boolean | null }[];
-  others: { kind: string; id: number; name: string; reporting: boolean }[];
+  others: { kind: string; id: number; name: string; reporting: boolean; expected?: boolean }[];
 }
 export interface Drops {
   list: { start: string; back: string | null; minutes: number; state_before: string }[];
@@ -61,7 +61,7 @@ export function WhyStopped({ why }: { why: Why }) {
         {why.others.length > 0 && (
           <div style={{ flex: '1 1 380px', minWidth: 0 }}>
             <Table head={['Other devices at that moment', 'Sending data']}>
-              {why.others.map(o => <tr key={`${o.kind}${o.id}`}><Td left>{o.name}</Td><Td color={o.reporting ? tokens.success : tokens.danger}>{o.reporting ? 'yes' : 'no'}</Td></tr>)}
+              {why.others.map(o => <tr key={`${o.kind}${o.id}`}><Td left>{o.name}</Td><Td color={o.reporting ? tokens.success : o.expected === false ? undefined : tokens.danger}>{o.reporting ? 'yes' : o.expected === false ? 'no (already silent before)' : 'no'}</Td></tr>)}
             </Table>
           </div>
         )}

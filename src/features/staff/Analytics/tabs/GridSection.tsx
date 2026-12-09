@@ -14,7 +14,7 @@ export interface GridReport {
     phases: Record<PhaseKey, { highest: number | null; lowest: number | null; margin_v: number | null; near_min: number | null }>;
     frequency: { highest: number | null; lowest: number | null; margin_hz: number | null; near_min: number | null };
   };
-  cuts: { list: { start: string; end: string; minutes: number; phases: string; inverter: 'on battery' | 'not on battery' | 'unknown' }[]; count: number; total_min: number; longest_min: number };
+  cuts: { list: { start: string; end: string; minutes: number; phases: string; inverter: 'on battery' | 'on solar' | 'off' | 'unknown' }[]; count: number; total_min: number; longest_min: number };
   events: { over: Record<PhaseKey, number>; under: Record<PhaseKey, number>; frequency_min: number; imbalance_min: number };
   baseline: { over: Record<PhaseKey, number>; under: Record<PhaseKey, number> };
   disconnects: { count: number | null };
