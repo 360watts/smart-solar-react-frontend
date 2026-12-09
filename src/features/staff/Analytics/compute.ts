@@ -2,7 +2,7 @@
 // Every formula here is documented in the plan doc alongside the verified field
 // names/response shapes it depends on — don't rename inputs without re-checking that.
 
-import type { TelemetryRow, ForecastRow, DataQualityGap, EnergySummaryWindow } from './types';
+import type { TelemetryRow, ForecastRow, EnergySummaryWindow } from './types';
 
 // ─── Shared helpers ───────────────────────────────────────────────────────────
 
@@ -118,75 +118,6 @@ export function computeEpiAndEvents(
 
   const epiPct = forecastSum > 0 ? (actualSum / forecastSum) * 100 : null;
   return { epiPct, events };
-}
-
-// ─── Grid Reliability: weekly-bucketed outage hours ──────────────────────────
-
-export interface WeeklyOutage { weekStart: string; outageHours: number }
-
-/** Sums grid-category incident spans into calendar weeks (Monday start, UTC). */
-export function bucketOutageHoursByWeek(gaps: DataQualityGap[]): WeeklyOutage[] {
-  const gridGaps = gaps.filter(g => g.category === 'grid');
-  const buckets = new Map<string, number>();
-
-  const weekStartOf = (d: Date): string => {
-    const day = (d.getUTCDay() + 6) % 7; // Monday = 0
-    const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
-    return monday.toISOString().slice(0, 10);
-  };
-
-  for (const g of gridGaps) {
-    const start = new Date(g.tsStart).getTime();
-    const end = new Date(g.tsEnd).getTime();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
-    // Split at week boundaries so a gap spanning two weeks attributes hours correctly.
-    let cursor = start;
-    while (cursor < end) {
-      const cursorDate = new Date(cursor);
-      const wk = weekStartOf(cursorDate);
-      const nextMonday = new Date(wk);
-      nextMonday.setUTCDate(nextMonday.getUTCDate() + 7);
-      const segmentEnd = Math.min(end, nextMonday.getTime());
-      const hours = (segmentEnd - cursor) / 3_600_000;
-      buckets.set(wk, (buckets.get(wk) ?? 0) + hours);
-      cursor = segmentEnd;
-    }
-  }
-
-  return Array.from(buckets.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([weekStart, outageHours]) => ({ weekStart, outageHours: +outageHours.toFixed(2) }));
-}
-
-// ─── Power Quality: voltage + frequency band % ───────────────────────────────
-
-const VOLTAGE_BAND: [number, number] = [207, 253]; // ±10% of 230V nominal
-const FREQUENCY_BAND: [number, number] = [49.5, 50.5]; // India grid nominal
-
-export interface PowerQualityPoint { ts: string; v: number | null; hz: number | null; vInBand: boolean; hzInBand: boolean }
-
-export interface PowerQualityResult {
-  voltageOutOfBandPct: number;
-  frequencyOutOfBandPct: number;
-  series: PowerQualityPoint[];
-}
-
-export function computePowerQualityBands(rows: TelemetryRow[]): PowerQualityResult {
-  let vSamples = 0, vOut = 0, hzSamples = 0, hzOut = 0;
-  const series: PowerQualityPoint[] = rows.map(r => {
-    const v = (r.grid_l1_voltage_v ?? r.grid_voltage_v) as number | null | undefined;
-    const hz = r.grid_frequency_hz as number | null | undefined;
-    const vInBand = v == null ? true : v >= VOLTAGE_BAND[0] && v <= VOLTAGE_BAND[1];
-    const hzInBand = hz == null ? true : hz >= FREQUENCY_BAND[0] && hz <= FREQUENCY_BAND[1];
-    if (v != null) { vSamples++; if (!vInBand) vOut++; }
-    if (hz != null) { hzSamples++; if (!hzInBand) hzOut++; }
-    return { ts: r.timestamp, v: v ?? null, hz: hz ?? null, vInBand, hzInBand };
-  });
-  return {
-    voltageOutOfBandPct: vSamples > 0 ? (vOut / vSamples) * 100 : 0,
-    frequencyOutOfBandPct: hzSamples > 0 ? (hzOut / hzSamples) * 100 : 0,
-    series,
-  };
 }
 
 // ─── Solar Resource: PSH proxy ────────────────────────────────────────────────

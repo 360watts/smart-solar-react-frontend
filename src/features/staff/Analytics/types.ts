@@ -39,14 +39,6 @@ export interface ForecastRow {
   p90_kw?: number | null;
 }
 
-export interface DataQualityGap {
-  tsStart: string;
-  tsEnd: string;
-  category: string;
-  incidentType: string;
-  severity: string;
-}
-
 export interface EnergySummaryWindow {
   pv_gen_kwh?: number;
   load_kwh?: number;

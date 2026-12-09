@@ -1,5 +1,5 @@
-// Scenarios: docs/test-scenarios/technical-analytics-page.md (AP1–AP4)
-import { coverageTone, fmtMinutes, windowRange } from '../scope';
+// Scenarios: docs/test-scenarios/technical-analytics-page.md (AP1–AP4, AP17)
+import { coverageTone, fmtMinutes, silentRange, windowRange } from '../scope';
 
 const NOW = new Date('2026-12-09T06:00:00Z');
 const DAY = 86_400_000;
@@ -30,4 +30,13 @@ it('AP3 fmtMinutes', () => {
 
 it('AP4 coverageTone', () => {
   expect([99, 80, 10, null].map(coverageTone)).toEqual(['good', 'warn', 'bad', 'none']);
+});
+
+it('AP17 silent device: window of the same length ending at its last reading', () => {
+  const last = '2026-12-03T04:51:00Z';
+  const win = { start: new Date('2026-12-08T00:00:00Z'), end: new Date('2026-12-09T00:00:00Z') };
+  const r = silentRange(win, last)!;
+  expect(r.end.toISOString()).toBe('2026-12-03T04:51:00.000Z');
+  expect(r.start.toISOString()).toBe('2026-12-02T04:51:00.000Z');
+  expect(silentRange(win, null)).toBeNull();
 });

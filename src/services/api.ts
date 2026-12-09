@@ -862,31 +862,6 @@ class ApiService {
     return _mapSupportInquiryListItem(raw);
   }
 
-  async getSiteDataQualityGaps(siteId: string, start: string, end: string): Promise<Array<{
-    tsStart: string; tsEnd: string; category: IncidentCategory; incidentType: string; severity: string;
-  }>> {
-    const params = new URLSearchParams({ start, end });
-    const raw: any[] = await this.request(`/sites/${encodeURIComponent(siteId)}/data-quality-gaps/?${params.toString()}`);
-    return raw.map(g => ({
-      tsStart: g.ts_start, tsEnd: g.ts_end, category: g.category, incidentType: g.incident_type, severity: g.severity,
-    }));
-  }
-
-  async getSiteUptime(siteId: string, days = 30): Promise<{
-    rollingAvgUptimePct: number | null;
-    dailyScores: Array<{ reportDate: string; uptimePct: number; totalExpectedSlots: number; impactedSlots: number; impactedSlotsByCategory: Record<string, number> }>;
-  }> {
-    const raw = await this.request(`/sites/${encodeURIComponent(siteId)}/uptime/?days=${days}`);
-    return {
-      rollingAvgUptimePct: raw.rolling_avg_uptime_pct,
-      dailyScores: (raw.daily_scores || []).map((s: any) => ({
-        reportDate: s.report_date, uptimePct: s.uptime_pct,
-        totalExpectedSlots: s.total_expected_slots, impactedSlots: s.impacted_slots,
-        impactedSlotsByCategory: s.impacted_slots_by_category || {},
-      })),
-    };
-  }
-
   async diagnoseBatch(): Promise<DiagnoseBatchResponse> {
     return this.request('/incidents/diagnose-batch/', { method: 'POST' });
   }
@@ -1860,6 +1835,14 @@ class ApiService {
 
   async getAnalyticsDeviceDetail(deviceId: number, start?: string, end?: string): Promise<any> {
     return this.request(`/analytics/devices/${deviceId}/detail/?${this.analyticsQuery({}, start, end)}`);
+  }
+
+  async getAnalyticsPicker(): Promise<{ sites: { site_id: string | null; devices: { kind: 'gateway' | 'meter' | 'plug'; id: number; name: string; serial: string }[] }[] }> {
+    return this.request('/analytics/picker/');
+  }
+
+  async getAnalyticsPlugDetail(plugId: number, start?: string, end?: string): Promise<any> {
+    return this.request(`/analytics/plugs/${plugId}/detail/?${this.analyticsQuery({}, start, end)}`);
   }
 
   async getAnalyticsElectrical(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): Promise<any> {

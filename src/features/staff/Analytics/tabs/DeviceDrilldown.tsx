@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, Line } from 'react-chartjs-2';
 import { apiService } from '../../../../services/api';
 import { SectionCard, StatRow, StatTile, LoadingBlock } from '../sections/shared';
-import { coverageTone, fmtAgo, fmtMinutes, fmtPct, type Range } from '../scope';
+import { coverageTone, fmtAgo, fmtMinutes, fmtPct, silentRange, type Range } from '../scope';
+import { fmtDateIst, fmtStamp, fmtTimeIst } from '../ist';
+import { Pattern, PowerSeries, SilentBanner, WhyStopped, type Drops, type Why } from './SilentBlocks';
 import type { DeviceRow } from './DevicesTab';
 import SiteSections from '../SiteSections';
 import type { AnalyticsSite, AnalyticsWindow } from '../types';
@@ -14,29 +16,47 @@ interface Detail extends DeviceRow {
   free_heap_median?: number | null;
   heartbeat_series: { hour: string; count: number; rssi: number | null; free_heap_min: number | null }[];
   interval_hist: { le: number | null; count: number }[];
+  power_series?: { t: string; w: number | null }[];
+  why_stopped?: Why | null;
+  drops?: Drops;
   event_log: { at: string; device_ts: string | null; event: string; payload: Record<string, unknown> }[];
   incident_log: { id: number; title: string; severity: string; status: string; category: string; ts_start: string; ts_end: string | null }[];
 }
 
-const hourLabel = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit' });
+const hourLabel = (iso: string) => `${fmtDateIst(iso)} ${fmtTimeIst(iso)}`;
 
-export default function DeviceDrilldown({ deviceId, range, win, site }: {
-  deviceId: number; range: Range; win: AnalyticsWindow; site: AnalyticsSite | null;
+export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
+  kind: 'device' | 'plug'; deviceId: number; range: Range; win: AnalyticsWindow; site: AnalyticsSite | null;
 }) {
   const tokens = useTokens();
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const startIso = range.start.toISOString();
-  const endIso = range.end.toISOString();
+  // A device silent the whole window opens on its last active stretch instead (once; "back" returns to the window).
+  const [override, setOverride] = useState<Range | null>(null);
+  const jumped = useRef(false);
+  const eff = override ?? range;
+  const startIso = eff.start.toISOString();
+  const endIso = eff.end.toISOString();
+  const rangeKey = `${range.start.getTime()}-${range.end.getTime()}`;
+
+  useEffect(() => { setOverride(null); jumped.current = false; }, [rangeKey]);
+
+  useEffect(() => {
+    // Silent through the whole window up to now: nothing in it, and the last reading is older than its start.
+    if (!d || jumped.current || d.buckets_seen !== 0 || !d.last_reading_at || new Date(d.last_reading_at) >= range.start) return;
+    jumped.current = true;
+    setOverride(silentRange(range, d.last_reading_at));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d]);
 
   useEffect(() => {
     let cancelled = false;
     setD(null); setError(null);
-    apiService.getAnalyticsDeviceDetail(deviceId, startIso, endIso)
+    (kind === 'plug' ? apiService.getAnalyticsPlugDetail(deviceId, startIso, endIso) : apiService.getAnalyticsDeviceDetail(deviceId, startIso, endIso))
       .then(r => { if (!cancelled) setD(r.device); })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load device'); });
     return () => { cancelled = true; };
-  }, [deviceId, startIso, endIso]);
+  }, [kind, deviceId, startIso, endIso]);
 
   const hbChart = useMemo(() => {
     if (!d) return null;
@@ -58,14 +78,16 @@ export default function DeviceDrilldown({ deviceId, range, win, site }: {
   const events = Object.entries(d.events ?? {});
   return (
     <>
+      {d.buckets_seen === 0 && !d.last_reading_at && <Notice tone="warn">{d.name} has never sent data.</Notice>}
+      {override && <SilentBanner name={d.name} since={override.end.toISOString()} onBack={() => setOverride(null)} />}
       <SectionCard
         title={`${d.name} · ${d.serial}`}
         subtitle={`${d.kind}${d.model ? ` · ${d.model}` : ''}${d.firmware ? ` · firmware ${d.firmware}` : ''}${d.site_id ? ` · site ${d.site_id}` : ' · no site (standalone)'}`}
-        action={<Link to={`/devices/${d.id}/dashboard`} style={{ fontSize: '0.82rem', fontWeight: 700, color: tokens.primary }}>Open device page →</Link>}
+        action={d.kind !== 'plug' ? <Link to={`/devices/${d.id}/dashboard`} style={{ fontSize: '0.82rem', fontWeight: 700, color: tokens.primary }}>Open device page →</Link> : undefined}
       >
         <StatRow>
           <StatTile label="Status" value={d.online ? 'Online' : 'Offline'} accent={d.online ? tokens.success : tokens.danger}
-                    sub={`heartbeat ${fmtAgo(d.last_heartbeat)}, data ${fmtAgo(d.last_reading_at)}`} />
+                    sub={d.kind === 'plug' ? `data ${fmtAgo(d.last_reading_at)}` : `heartbeat ${fmtAgo(d.last_heartbeat)}, data ${fmtAgo(d.last_reading_at)}`} />
           <StatTile label="Coverage" value={fmtPct(d.coverage_pct)} accent={toneColors(tokens, coverageTone(d.coverage_pct)).fg}
                     sub={d.basis_note ?? `${d.samples_per_bucket} samples / 5 min`} />
           <StatTile label="Longest gap" value={fmtMinutes(d.longest_gap_min)} accent={d.longest_gap_min >= 30 ? tokens.warning : undefined} />
@@ -89,6 +111,10 @@ export default function DeviceDrilldown({ deviceId, range, win, site }: {
         )}
         {fail && <Notice tone="warning">Coverage is under 75 % in this window: check the heatmap below for when the data stopped.</Notice>}
       </SectionCard>
+
+      {d.kind === 'plug' && d.power_series && <PowerSeries series={d.power_series} />}
+      {d.kind === 'plug' && d.why_stopped && <WhyStopped why={d.why_stopped} />}
+      {d.kind === 'plug' && d.drops && <Pattern drops={d.drops} />}
 
       <SectionCard title="Coverage by hour (IST)" subtitle="Each cell is one hour; red = nothing received">
         <Heatmap days={d.heatmap} />
@@ -125,8 +151,8 @@ export default function DeviceDrilldown({ deviceId, range, win, site }: {
             <Table head={['Received', 'Device time', 'Event', 'Details']}>
               {d.event_log.map((e, i) => (
                 <tr key={i}>
-                  <Td left>{new Date(e.at).toLocaleString('en-IN')}</Td>
-                  <Td>{e.device_ts ? new Date(e.device_ts).toLocaleTimeString('en-IN') : '—'}</Td>
+                  <Td left>{fmtStamp(e.at)}</Td>
+                  <Td>{e.device_ts ? fmtTimeIst(e.device_ts) : '—'}</Td>
                   <Td><Pill tone={e.event === 'boot' ? 'warning' : 'none'}>{e.event}</Pill></Td>
                   <Td title={JSON.stringify(e.payload)}>
                     <span style={{ fontFamily: 'Fira Code, monospace', fontSize: '0.75rem' }}>
@@ -148,7 +174,7 @@ export default function DeviceDrilldown({ deviceId, range, win, site }: {
                 const mins = Math.round(((i.ts_end ? new Date(i.ts_end).getTime() : Date.now()) - new Date(i.ts_start).getTime()) / 60000);
                 return (
                   <tr key={i.id}>
-                    <Td left>{new Date(i.ts_start).toLocaleString('en-IN')}</Td>
+                    <Td left>{fmtStamp(i.ts_start)}</Td>
                     <Td>{i.title}</Td>
                     <Td><Pill tone={i.severity}>{i.severity}</Pill></Td>
                     <Td>{i.status}</Td>
@@ -162,7 +188,7 @@ export default function DeviceDrilldown({ deviceId, range, win, site }: {
       )}
       {/* The gateway reads the inverter, so the site's energy and solar analysis belongs to it. */}
       {d.kind === 'gateway' && site && site.site_id === d.site_id && (
-        <SiteSections site={site} range={range} win={win} group="energy" />
+        <SiteSections site={site} range={eff} win={win} />
       )}
     </>
   );

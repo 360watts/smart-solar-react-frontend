@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiService } from '../../../../services/api';
 import { SectionCard, LoadingBlock } from '../sections/shared';
 import type { Range, Scope } from '../scope';
-import SiteSections from '../SiteSections';
-import type { AnalyticsSite, AnalyticsWindow } from '../types';
+import GridSection, { type GridReport } from './GridSection';
 import { Notice, Pill, Table, Td, useTokens } from './ui';
 
 type Stat = { min: number; avg: number; max: number } | null;
@@ -16,6 +15,7 @@ interface MeterBlock {
 }
 interface Electrical {
   meters: MeterBlock[];
+  grid?: GridReport | null;
   gateway: { phases: Record<string, { voltage: Stat; current: Stat }>; frequency: Stat; checks: Check[] } | null;
 }
 
@@ -40,9 +40,7 @@ function Checks({ checks }: { checks: Check[] }) {
   );
 }
 
-export default function ElectricalTab({ scope, range, win, site }: {
-  scope: Scope; range: Range; win: AnalyticsWindow; site: AnalyticsSite | null;
-}) {
+export default function ElectricalTab({ scope, range }: { scope: Exclude<Scope, { kind: 'plug' }>; range: Range }) {
   const tokens = useTokens();
   const [data, setData] = useState<Electrical | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +59,7 @@ export default function ElectricalTab({ scope, range, win, site }: {
 
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!data) return <LoadingBlock height={300} />;
-  if (!data.meters.length && !data.gateway) return <Notice>No electrical data for this scope and window.</Notice>;
+  if (!data.meters.length && !data.gateway && !data.grid) return <Notice>No electrical data for this scope and window.</Notice>;
 
   return (
     <>
@@ -112,8 +110,7 @@ export default function ElectricalTab({ scope, range, win, site }: {
           <div style={{ marginTop: 10, fontSize: '0.84rem', color: tokens.textMuted }}>Grid frequency: {fmt(data.gateway.frequency, 2)} Hz</div>
         </SectionCard>
       )}
-      {/* Grid outages and power quality come from the same inverter readings, so they sit with the gateway. */}
-      {data.gateway && site && <SiteSections site={site} range={range} win={win} group="grid" />}
+      {data.grid && <GridSection grid={data.grid} />}
     </>
   );
 }

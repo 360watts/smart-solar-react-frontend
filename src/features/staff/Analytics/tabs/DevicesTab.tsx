@@ -11,20 +11,19 @@ export interface DeviceRow {
   firmware: string | null; site_id: string | null; online: boolean; basis_note: string | null;
   coverage_pct: number; longest_gap_min: number; samples_per_bucket: number;
   heatmap: { day: string; hours: number[] }[]; lag_s: number | null; interval_s: number | null;
-  last_reading_at: string | null; heartbeats?: number; rssi_median?: number | null; rssi_min?: number | null;
+  last_reading_at: string | null; buckets_seen?: number; silent_since?: string | null; heartbeats?: number; rssi_median?: number | null; rssi_min?: number | null;
   free_heap_min?: number | null; reboots?: number; events?: Record<string, number>;
   incidents?: { total: number; open: number; by_type: Record<string, number> };
 }
 
 export function DeviceTable({ rows, onOpen }: { rows: DeviceRow[]; onOpen?: (row: DeviceRow) => void }) {
   const tokens = useTokens();
-  const [open, setOpen] = useState<string | null>(null);
   return (
-    <Table head={['Device', 'Firmware', 'Coverage', 'Longest gap', 'Samples / 5 min', 'Interval', 'Lag', 'Reboots', 'RSSI', 'Incidents', 'Last data']}>
+    <Table head={['Device', 'Firmware', 'Coverage', 'Longest gap', 'Samples / 5 min', 'Interval', 'Lag', 'Reboots', 'RSSI', 'Incidents', 'Last data', 'Silent since']}>
       {rows.map(r => (
         <React.Fragment key={r.key}>
           <tr
-            onClick={() => (r.kind === 'plug' ? setOpen(o => (o === r.key ? null : r.key)) : onOpen?.(r))}
+            onClick={() => onOpen?.(r)}
             style={{ cursor: 'pointer' }}
             onMouseEnter={e => (e.currentTarget.style.background = tokens.surfaceMuted)}
             onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
@@ -46,10 +45,8 @@ export function DeviceTable({ rows, onOpen }: { rows: DeviceRow[]; onOpen?: (row
               {r.incidents ? `${r.incidents.total}${r.incidents.open ? ` (${r.incidents.open} open)` : ''}` : '—'}
             </Td>
             <Td>{fmtAgo(r.last_reading_at)}</Td>
+            <Td color={r.silent_since ? tokens.warning : undefined}>{r.silent_since ? fmtAgo(r.silent_since) : '—'}</Td>
           </tr>
-          {open === r.key && (
-            <tr><td colSpan={11} style={{ padding: '10px 12px 16px' }}><Heatmap days={r.heatmap} /></td></tr>
-          )}
         </React.Fragment>
       ))}
     </Table>
@@ -74,7 +71,8 @@ export default function DevicesTab({ scope, range, win, site, onOpenDevice }: {
     return () => { cancelled = true; };
   }, [scope, startIso, endIso]);
 
-  if (scope.kind === 'device') return <DeviceDrilldown deviceId={scope.deviceId} range={range} win={win} site={site} />;
+  if (scope.kind === 'plug') return <DeviceDrilldown key={`plug:${scope.plugId}`} kind="plug" deviceId={scope.plugId} range={range} win={win} site={site} />;
+  if (scope.kind === 'device') return <DeviceDrilldown key={`device:${scope.deviceId}`} kind="device" deviceId={scope.deviceId} range={range} win={win} site={site} />;
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!rows) return <LoadingBlock height={260} />;
 
@@ -83,7 +81,7 @@ export default function DevicesTab({ scope, range, win, site, onOpenDevice }: {
     <>
       <SectionCard
         title="Devices at this site"
-        subtitle="Coverage = share of 5-minute slots with data. Click a gateway or meter for its full analysis (a gateway's includes its inverter's energy and solar); click a plug for its coverage map."
+        subtitle="Coverage = share of 5-minute slots with data. Click a gateway or meter for its full analysis (a gateway's includes its inverter's energy and solar); click a plug for its power, why it stopped and whether it is a pattern."
       >
         {rows.length === 0 ? <Notice>No active devices at this site.</Notice> : <DeviceTable rows={rows} onOpen={onOpenDevice} />}
         {notes.map(n => <div key={n} style={{ marginTop: 10, fontSize: '0.78rem', opacity: 0.75 }}>* {n}</div>)}

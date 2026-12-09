@@ -4,9 +4,10 @@ import type { AnalyticsWindow } from './types';
 
 export type Scope =
   | { kind: 'site'; siteId: string }
-  | { kind: 'device'; deviceId: number; siteId: string | null };
+  | { kind: 'device'; deviceId: number; siteId: string | null }
+  | { kind: 'plug'; plugId: number; siteId: string | null };
 
-export interface DeviceOption { id: number; serial: string; siteId: string | null; type: string }
+export interface DeviceOption { id: number; kind: 'gateway' | 'meter' | 'plug'; name: string; serial: string; siteId: string | null }
 
 export const WINDOWS: { key: Exclude<AnalyticsWindow, 'custom'>; label: string; days: number }[] = [
   { key: '24h', label: '24h', days: 1 },
@@ -32,6 +33,12 @@ export function windowRange(win: AnalyticsWindow, customStart: string, customEnd
 
 export const fmtPct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}%`);
 export const fmtNum = (v: number | null | undefined, digits = 0) => (v == null ? '—' : v.toFixed(digits));
+/** For a device silent the whole window: a window of the same length that ends at its last reading. */
+export function silentRange(range: Range, lastReadingAt: string | null): Range | null {
+  if (!lastReadingAt) return null;
+  const end = new Date(lastReadingAt);
+  return { start: new Date(end.getTime() - (range.end.getTime() - range.start.getTime())), end };
+}
 export function fmtMinutes(min: number | null | undefined): string {
   if (min == null) return '—';
   if (min < 60) return `${min} min`;

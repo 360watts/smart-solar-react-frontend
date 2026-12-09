@@ -38,37 +38,36 @@ export default function Analytics() {
         inverter_capacity_kw: s.inverter_capacity_kw ?? null, devices: Array.isArray(s.devices) ? s.devices : [],
       }))))
       .catch(() => setSites([]));
-    // The devices endpoint caps a page at 100; walk the pages (a fleet is a few hundred).
-    (async () => {
-      const out: DeviceOption[] = [];
-      for (let p = 1; p <= 20; p++) {
-        const res = await apiService.getDevices(undefined, p, 100);
-        for (const d of res.results ?? []) out.push({ id: d.id, serial: d.device_serial, siteId: d.site_id || null, type: d.device_type ?? 'gateway' });
-        if (!res.has_next) break;
-      }
-      setDevices(out);
-    })().catch(() => undefined);
+    apiService.getAnalyticsPicker()
+      .then(r => setDevices(r.sites.flatMap(s => s.devices.map(d => ({ ...d, siteId: s.site_id })))))
+      .catch(() => undefined);
   }, []);
 
   const tab = (params.get('tab') as TabKey) || 'devices';
   const deviceParam = params.get('device');
+  const plugParam = params.get('plug');
   const siteParam = params.get('site');
   const scope: Scope | null = useMemo(() => {
+    if (plugParam && /^\d+$/.test(plugParam)) {
+      const id = Number(plugParam);
+      return { kind: 'plug', plugId: id, siteId: devices.find(d => d.kind === 'plug' && d.id === id)?.siteId ?? null };
+    }
     if (deviceParam && /^\d+$/.test(deviceParam)) {
       const id = Number(deviceParam);
-      return { kind: 'device', deviceId: id, siteId: devices.find(d => d.id === id)?.siteId ?? null };
+      return { kind: 'device', deviceId: id, siteId: devices.find(d => d.kind !== 'plug' && d.id === id)?.siteId ?? null };
     }
     const siteId = siteParam || sites?.[0]?.site_id;
     return siteId ? { kind: 'site', siteId } : null;
-  }, [deviceParam, siteParam, sites, devices]);
+  }, [plugParam, deviceParam, siteParam, sites, devices]);
 
   const set = (next: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
     Object.entries(next).forEach(([k, v]) => (v == null ? p.delete(k) : p.set(k, v)));
     setParams(p, { replace: false });
   };
+  const pickDevice = (kind: string, id: number) => set(kind === 'plug' ? { plug: String(id), device: null } : { device: String(id), plug: null });
   const openDevice = (row: DeviceRow) => {
-    if (row.kind !== 'plug') set({ device: String(row.id), tab: 'devices' });
+    set(row.kind === 'plug' ? { plug: String(row.id), device: null, tab: 'devices' } : { device: String(row.id), plug: null, tab: 'devices' });
   };
 
   // "now" is read once per window choice, so tabs do not refetch on every render (switch windows to refresh).
@@ -100,18 +99,19 @@ export default function Analytics() {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 8, background: tokens.surfaceMuted }}>
-          <button style={segBtn(scope?.kind !== 'device')} onClick={() => set({ device: null, site: scope?.siteId ?? sites?.[0]?.site_id ?? null })}>Site</button>
-          <button style={segBtn(scope?.kind === 'device')} onClick={() => devices[0] && set({ device: String(devices.find(d => d.siteId === scope?.siteId)?.id ?? devices[0].id) })}>Device</button>
+          <button style={segBtn(scope?.kind === 'site')} onClick={() => set({ device: null, plug: null, site: scope?.siteId ?? sites?.[0]?.site_id ?? null })}>Site</button>
+          <button style={segBtn(scope?.kind !== 'site')} onClick={() => { const d = devices.find(x => x.siteId === scope?.siteId) ?? devices[0]; if (d) pickDevice(d.kind, d.id); }}>Device</button>
         </div>
-        {scope?.kind !== 'device' ? (
-          <select aria-label="Site" style={selectStyle} value={scope?.siteId ?? ''} onChange={e => set({ site: e.target.value, device: null })}>
+        {!scope || scope.kind === 'site' ? (
+          <select aria-label="Site" style={selectStyle} value={scope?.siteId ?? ''} onChange={e => set({ site: e.target.value, device: null, plug: null })}>
             {(sites ?? []).map(s => <option key={s.site_id} value={s.site_id}>{s.display_name} · {s.site_id}</option>)}
           </select>
         ) : (
-          <select aria-label="Device" style={selectStyle} value={String(scope.deviceId)} onChange={e => set({ device: e.target.value })}>
+          <select aria-label="Device" style={selectStyle} value={scope.kind === 'plug' ? `plug:${scope.plugId}` : `${devices.find(d => d.kind !== 'plug' && d.id === scope.deviceId)?.kind ?? 'gateway'}:${scope.deviceId}`}
+                  onChange={e => { const [k, id] = e.target.value.split(':'); pickDevice(k, Number(id)); }}>
             {bySite.map(([site, list]) => (
               <optgroup key={site || 'none'} label={site || 'No site (standalone)'}>
-                {list.map(d => <option key={d.id} value={d.id}>{d.serial} · {d.type === 'energy_meter' ? 'meter' : d.type} · #{d.id}</option>)}
+                {list.map(d => <option key={`${d.kind}:${d.id}`} value={`${d.kind}:${d.id}`}>{d.name} · {d.kind} · {d.serial}</option>)}
               </optgroup>
             ))}
           </select>
@@ -156,8 +156,10 @@ export default function Analytics() {
         <DailyReportTab siteId={scope.siteId} onOpenDevice={openDevice} />
       ) : activeTab.key === 'devices' ? (
         <DevicesTab scope={scope} range={stableRange} win={win} site={siteForTabs} onOpenDevice={openDevice} />
+      ) : scope.kind === 'plug' ? (
+        <Notice>Plugs have no electrical checks; see the Devices tab.</Notice>
       ) : (
-        <ElectricalTab scope={scope} range={stableRange} win={win} site={siteForTabs} />
+        <ElectricalTab scope={scope} range={stableRange} />
       )}
     </div>
   );
