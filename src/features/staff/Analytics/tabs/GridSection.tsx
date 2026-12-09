@@ -49,6 +49,48 @@ function makeOptions(stamps: string[], longWindow: boolean): ChartOptions<'line'
   };
 }
 
+/** One bar per phase: trip zones at the ends, the supply band in the middle, and the window's lowest→highest. */
+function TripBars({ grid }: { grid: GridReport }) {
+  const tokens = useTokens();
+  const lim = grid.trip.limits;
+  if (lim?.over_v1 == null) return null;
+  const items = [
+    ...PH.map(p => ({ key: p.toUpperCase(), lo: grid.trip.phases[p].lowest, hi: grid.trip.phases[p].highest, tripLo: lim.under_v1, tripHi: lim.over_v1,
+                      band: grid.bands.supply_v, margin: grid.trip.phases[p].margin_v, unit: 'V', d: 1, color: COLORS[p], near: 5 })),
+    { key: 'Frequency', lo: grid.trip.frequency.lowest, hi: grid.trip.frequency.highest, tripLo: lim.under_hz1, tripHi: lim.over_hz1,
+      band: grid.bands.grid_code_hz, margin: grid.trip.frequency.margin_hz, unit: 'Hz', d: 2, color: '#7c3aed', near: 0.5 },
+  ];
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 14 }}>
+      {items.map(it => {
+        const span = it.tripHi - it.tripLo;
+        const min = it.tripLo - span * 0.08, max = it.tripHi + span * 0.08;
+        const pos = (x: number) => `${Math.max(0, Math.min(100, ((x - min) / (max - min)) * 100))}%`;
+        const tone = it.margin == null ? tokens.textMuted : it.margin < it.near * 0.4 ? tokens.danger : it.margin < it.near ? tokens.warning : tokens.success;
+        return (
+          <div key={it.key} style={{ border: `1px solid ${tokens.border}`, borderRadius: 14, padding: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', marginBottom: 8 }}>
+              <b>{it.key}</b>
+              <span style={{ color: tone, fontWeight: 700 }}>{it.margin == null ? 'no data' : `${it.margin.toFixed(it.d)} ${it.unit} to trip`}</span>
+            </div>
+            <div style={{ position: 'relative', height: 18, borderRadius: 6, background: tokens.surfaceMuted, overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', left: 0, width: pos(it.tripLo), top: 0, bottom: 0, background: tokens.dangerSoft }} />
+              <div style={{ position: 'absolute', left: pos(it.tripHi), right: 0, top: 0, bottom: 0, background: tokens.dangerSoft }} />
+              <div style={{ position: 'absolute', left: pos(it.band[0]), width: `calc(${pos(it.band[1])} - ${pos(it.band[0])})`, top: 0, bottom: 0, background: tokens.successSoft }} />
+              {it.lo != null && it.hi != null && (
+                <div title={`${it.lo}–${it.hi} ${it.unit}`} style={{ position: 'absolute', left: pos(it.lo), width: `calc(${pos(it.hi)} - ${pos(it.lo)} + 3px)`, top: 5, height: 8, borderRadius: 3, background: it.color }} />
+              )}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: tokens.textMuted, marginTop: 6, fontFamily: 'Fira Code, monospace' }}>
+              <span>low {it.lo == null ? '—' : it.lo.toFixed(it.d)}</span><span>trips {it.tripLo}/{it.tripHi}</span><span>high {it.hi == null ? '—' : it.hi.toFixed(it.d)}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function GridSection({ grid }: { grid: GridReport }) {
   const tokens = useTokens();
   const lim = grid.trip.limits;
@@ -85,6 +127,7 @@ export default function GridSection({ grid }: { grid: GridReport }) {
       <SectionCard title="Grid vs the inverter's trip limits"
                    subtitle={lim?.over_v1 != null ? `How close the grid came to making the inverter disconnect. Limits read from the inverter ${grid.trip.limits_read_at ? t(grid.trip.limits_read_at) : ''}.` : 'Trip limits not read from the inverter yet.'}>
         {grid.basis_note && <Notice>{grid.basis_note}</Notice>}
+        <TripBars grid={grid} />
         <Table head={['Phase', 'Trip limit', 'Highest', 'Lowest', 'Closest to trip', 'Minutes near trip']}>
           {PH.map(p => {
             const s = grid.trip.phases[p];

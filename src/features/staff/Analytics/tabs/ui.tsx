@@ -26,10 +26,11 @@ export function Pill({ tone, children, title }: { tone: string; children: React.
   );
 }
 
-export function Table({ head, children }: { head: React.ReactNode[]; children: React.ReactNode }) {
+// Long tables scroll inside the card (header stays visible) instead of stretching the page.
+export function Table({ head, children, maxHeight = 420 }: { head: React.ReactNode[]; children: React.ReactNode; maxHeight?: number }) {
   const tokens = useTokens();
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{ overflow: 'auto', maxHeight }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
         <thead>
           <tr>
@@ -37,7 +38,7 @@ export function Table({ head, children }: { head: React.ReactNode[]; children: R
               <th key={i} style={{
                 textAlign: i === 0 ? 'left' : 'right', padding: '9px 12px', fontSize: '0.75rem', fontWeight: 700,
                 letterSpacing: '0.04em', textTransform: 'uppercase', color: tokens.textDim, whiteSpace: 'nowrap',
-                borderBottom: `1px solid ${tokens.border}`,
+                borderBottom: `1px solid ${tokens.border}`, position: 'sticky', top: 0, zIndex: 1, background: 'var(--card)',
               }}>{h}</th>
             ))}
           </tr>
@@ -74,7 +75,7 @@ export function Heatmap({ days }: { days: { day: string; hours: number[] }[] }) 
   if (!days?.length) return null;
   const cell = days.length > 14 ? 12 : 16;
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{ overflow: 'auto', maxHeight: 380 }}>
       <div style={{ display: 'grid', gridTemplateColumns: `72px repeat(24, ${cell}px)`, gap: 2, alignItems: 'center' }}>
         <div />
         {Array.from({ length: 24 }, (_, h) => (

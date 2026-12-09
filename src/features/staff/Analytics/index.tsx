@@ -2,22 +2,23 @@
 // Design: smart-solar-django-backend/docs/superpowers/specs/2026-12-09-technical-analytics-design.md
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, BarChart3, Cpu, FileText, type LucideIcon } from 'lucide-react';
+import { Activity, BarChart3, Cpu, Sun, type LucideIcon } from 'lucide-react';
 import PageHeader from '../../../shared/layout/PageHeader';
 import { apiService } from '../../../services/api';
 import { useDebouncedValue } from '../../../shared/hooks/useDebounce';
-import DailyReportTab from './tabs/DailyReportTab';
+import AttentionStrip from './AttentionStrip';
 import DevicesTab, { type DeviceRow } from './tabs/DevicesTab';
 import ElectricalTab from './tabs/ElectricalTab';
+import EnergyTab from './tabs/EnergyTab';
 import { Notice, useTokens } from './tabs/ui';
 import { WINDOWS, windowRange, type DeviceOption, type Scope } from './scope';
 import type { AnalyticsSite, AnalyticsWindow } from './types';
 
-type TabKey = 'report' | 'devices' | 'electrical';
+type TabKey = 'devices' | 'electrical' | 'energy';
 const TABS: { key: TabKey; label: string; icon: LucideIcon }[] = [
-  { key: 'report', label: 'Daily Report', icon: FileText },
   { key: 'devices', label: 'Devices', icon: Cpu },
   { key: 'electrical', label: 'Electrical', icon: Activity },
+  { key: 'energy', label: 'Energy & inverter', icon: Sun },
 ];
 
 export default function Analytics() {
@@ -73,7 +74,7 @@ export default function Analytics() {
   // "now" is read once per window choice, so tabs do not refetch on every render (switch windows to refresh).
   const stableRange = useMemo(() => windowRange(win, debStart, debEnd), [win, debStart, debEnd]);
   const siteForTabs = scope?.siteId ? sites?.find(s => s.site_id === scope.siteId) ?? null : null;
-  const activeTab = TABS.find(t => t.key === tab) ?? TABS[1];
+  const activeTab = TABS.find(t => t.key === tab) ?? TABS[0];
 
   const selectStyle: React.CSSProperties = {
     background: tokens.surface, border: `1px solid ${tokens.border}`, borderRadius: 10, padding: '8px 12px',
@@ -99,7 +100,7 @@ export default function Analytics() {
   return (
     <div>
       <PageHeader icon={<BarChart3 size={22} />} title="Technical Analytics"
-                  subtitle="Data health, device vitals, electrical cross-checks and the daily report, for a site's devices or a single device" />
+                  subtitle="Live health of a site's devices, its grid and its energy, for the window you pick" />
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 8, background: tokens.surfaceMuted }}>
@@ -133,6 +134,10 @@ export default function Analytics() {
         )}
       </div>
 
+      {scope?.kind === 'site' && scope.siteId && stableRange && (
+        <AttentionStrip siteId={scope.siteId} range={stableRange} onOpenDevice={openDevice} />
+      )}
+
       <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 18, borderBottom: `1px solid ${tokens.border}`, overflowX: 'auto' }}>
         {TABS.map(t => {
           const Icon = t.icon;
@@ -156,12 +161,12 @@ export default function Analytics() {
         <Notice>No sites or devices found.</Notice>
       ) : !stableRange ? (
         <Notice>Pick a start and end date (end after start, at most 31 days).</Notice>
-      ) : activeTab.key === 'report' ? (
-        <DailyReportTab siteId={scope.siteId} onOpenDevice={openDevice} />
       ) : activeTab.key === 'devices' ? (
         <DevicesTab scope={scope} range={stableRange} win={win} site={siteForTabs} onOpenDevice={openDevice} />
       ) : scope.kind === 'plug' ? (
-        <Notice>Plugs have no electrical checks; see the Devices tab.</Notice>
+        <Notice>Plugs have no {activeTab.key === 'energy' ? 'inverter energy' : 'electrical checks'}; see the Devices tab.</Notice>
+      ) : activeTab.key === 'energy' ? (
+        <EnergyTab scope={scope} range={stableRange} />
       ) : (
         <ElectricalTab scope={scope} range={stableRange} />
       )}

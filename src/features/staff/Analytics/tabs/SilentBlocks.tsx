@@ -70,6 +70,39 @@ export function WhyStopped({ why }: { why: Why }) {
   );
 }
 
+/** Silences by IST hour of day they started; in-use drops shown darker. */
+export function silenceHours(list: Drops['list']): { all: number; inUse: number }[] {
+  const out = Array.from({ length: 24 }, () => ({ all: 0, inUse: 0 }));
+  for (const d of list) {
+    const h = Number(new Date(d.start).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false })) % 24;
+    out[h].all += 1;
+    if (d.state_before === 'dropped while in use') out[h].inUse += 1;
+  }
+  return out;
+}
+
+function SilenceHours({ list }: { list: Drops['list'] }) {
+  const tokens = useTokens();
+  const hours = silenceHours(list);
+  const top = Math.max(1, ...hours.map(h => h.all));
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{ fontSize: '0.78rem', color: tokens.textMuted, marginBottom: 6 }}>When the silences started (IST hour) · darker = dropped while in use</div>
+      <div role="img" aria-label="Silences by hour of day" style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 70 }}>
+        {hours.map((h, i) => (
+          <div key={i} title={`${String(i).padStart(2, '0')}:00 — ${h.all} silences, ${h.inUse} in use`} style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' }}>
+            <div style={{ height: `${((h.all - h.inUse) / top) * 100}%`, background: tokens.surfaceMuted, borderRadius: '2px 2px 0 0' }} />
+            <div style={{ height: `${(h.inUse / top) * 100}%`, background: tokens.danger, opacity: 0.8 }} />
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: tokens.textDim, fontFamily: 'Fira Code, monospace' }}>
+        <span>00</span><span>06</span><span>12</span><span>18</span><span>23</span>
+      </div>
+    </div>
+  );
+}
+
 export function Pattern({ drops }: { drops: Drops }) {
   const capped = drops.recent != null && drops.count > drops.recent;
   return (
@@ -80,6 +113,7 @@ export function Pattern({ drops }: { drops: Drops }) {
         <StatTile label="Silent, last 30 days" value={`${drops.silent_pct}%`} sub="of the time" />
         <StatTile label="Trend" value={drops.trend ?? '—'} sub={drops.trend ? 'based on the last in-use drops' : 'needs 3 or more drops'} />
       </StatRow>
+      {drops.list.length >= 3 && <SilenceHours list={drops.list} />}
       {drops.list.length > 0 && (
         <Table head={['Went silent', 'Came back', 'Silent for', 'Just before']}>
           {drops.list.slice().reverse().map(d => (

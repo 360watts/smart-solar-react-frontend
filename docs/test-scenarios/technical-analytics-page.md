@@ -14,7 +14,7 @@ Backend design and API scenarios: `smart-solar-django-backend/docs/superpowers/s
 | AP7 | Devices | site scope | click a gateway or meter row | URL gets `device=<id>`, drill-down opens; browser Back returns to the site | live | P1 | planned |
 | AP8 | Devices | site scope | click a plug row | `?plug=<id>` and its drill-down opens (power, why it stopped, pattern, coverage heatmap) | live | P2 | planned |
 | AP9 | Daily report | site with reports | Daily Report tab | newest date picked; summary, analysis (markdown), device table for day / 7d / 30d | live | P0 | planned |
-| AP10 | Daily report | report without narrative | open | "No analysis for this day yet" | live | P2 | planned |
+| AP10 | Daily report | report without narrative | open | "No analysis for this day yet" | live | P2 | removed (Dec 9: written analysis dropped, owner: patterns + metrics only) |
 | AP11 | Electrical | coim_002 | Electrical tab | per-meter phase table + checks; inverter table | live | P0 | planned |
 | AP12 | Gateway sections | coim_002, device scope on the gateway | Devices tab | drill-down ends with Energy Flow, Performance, Solar Resource, Utilization (the inverter's data) | live | P1 | planned |
 | AP14 | Gateway sections | removed 2026-12-09 | Grid Reliability and Power Quality cards replaced by the grid section (AP18) | not applicable | live | P1 | removed |
@@ -27,3 +27,8 @@ Backend design and API scenarios: `smart-solar-django-backend/docs/superpowers/s
 | AP20 | Silent device | device or plug silent through the whole window up to now | open it | opens on its last active period, banner "has sent nothing since …" with a back link to the current window; Devices table shows Silent since | live | P0 | planned |
 | AP21 | Why it stopped | silent plug | open it | plain verdict (only this device or others too, power cut or not, switched off after use / dropped while in use / can't tell, poller signal), last readings and the other devices' status | live | P1 | planned |
 | AP22 | Pattern | plug with earlier silences | open it | drops while in use, silent % over 30 days, trend ("—" under 3 drops), list of quiet spells newest first | live | P1 | planned |
+| AP23 | Needs attention | site with a silent plug, a near-trip phase and cuts | open /analytics | strip lists problems, checks and notes, worst first; a plug switched off after use is a note; plug coverage is never flagged (plugs are powered off between uses) | unit + live | P0 | passing (unit) |
+| AP24 | Devices tab | site rows | open Devices | five tiles (reporting, gateway & meter data, longest gap, restarts, open incidents); table sorted problems first with a status pill and a window strip per device; "Needs attention" filter | unit + live | P0 | passing (unit) |
+| AP25 | Electrical | trip limits read | open Electrical | one bar per phase + frequency: trip zones, supply band, lowest→highest, "N V to trip" coloured by margin | live | P1 | planned |
+| AP26 | Energy & inverter | site with one PV string, battery, forecast | open the tab | tiles with vs-previous; string chart draws only live strings and names idle ones; battery charge-range bars; inverter temp; forecast table; heatsink hidden when constant | live | P0 | planned |
+| AP27 | Plug pattern | 3+ silences | open a plug | bars of silences by IST start hour, in-use drops darker | unit + live | P2 | passing (unit) |

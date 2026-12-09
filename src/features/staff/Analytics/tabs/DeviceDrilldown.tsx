@@ -10,6 +10,7 @@ import type { DeviceRow } from './DevicesTab';
 import SiteSections from '../SiteSections';
 import type { AnalyticsSite, AnalyticsWindow } from '../types';
 import { Heatmap, Notice, Pill, Table, Td, toneColors, useTokens } from './ui';
+import { resolveCssVar } from '../../../../shared/lib/resolveCssVar';
 
 interface Detail extends DeviceRow {
   last_heartbeat?: string | null;
@@ -61,12 +62,14 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
   const hbChart = useMemo(() => {
     if (!d) return null;
     const s = d.heartbeat_series;
+    // Chart.js paints on canvas, which can't read var(--x): resolve the theme colours first (else they draw black).
+    const [primary, muted, warning] = ['--primary', '--muted-foreground', '--warning'].map(v => resolveCssVar(v));
     return {
       labels: s.map(p => hourLabel(p.hour)),
       datasets: [
-        { label: 'RSSI %', data: s.map(p => p.rssi), borderColor: tokens.primary, yAxisID: 'y', pointRadius: 0, spanGaps: false },
-        { label: 'Heartbeats / h', data: s.map(p => p.count), borderColor: tokens.textMuted, borderDash: [4, 4], yAxisID: 'y1', pointRadius: 0 },
-        ...(d.kind === 'gateway' ? [{ label: 'Free heap min (kB)', data: s.map(p => (p.free_heap_min == null ? null : p.free_heap_min / 1024)), borderColor: tokens.warning, yAxisID: 'y1', pointRadius: 0 }] : []),
+        { label: 'RSSI %', data: s.map(p => p.rssi), borderColor: primary, yAxisID: 'y', pointRadius: 0, spanGaps: false },
+        { label: 'Heartbeats / h', data: s.map(p => p.count), borderColor: muted, borderDash: [4, 4], yAxisID: 'y1', pointRadius: 0 },
+        ...(d.kind === 'gateway' ? [{ label: 'Free heap min (kB)', data: s.map(p => (p.free_heap_min == null ? null : p.free_heap_min / 1024)), borderColor: warning, yAxisID: 'y1', pointRadius: 0 }] : []),
       ],
     };
   }, [d, tokens]);
@@ -126,21 +129,24 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
             <div style={{ height: 240 }}>
               <Line data={hbChart} options={{
                 responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
-                scales: { y: { position: 'left', min: 0, max: 100, title: { display: true, text: 'RSSI %' } },
-                          y1: { position: 'right', grid: { drawOnChartArea: false } } },
+                plugins: { legend: { labels: { color: resolveCssVar('--muted-foreground') } } },
+                scales: { x: { ticks: { color: resolveCssVar('--muted-foreground'), autoSkip: true, maxTicksLimit: 12, maxRotation: 0 } },
+                          y: { position: 'left', min: 0, max: 100, title: { display: true, text: 'RSSI %' }, ticks: { color: resolveCssVar('--muted-foreground') } },
+                          y1: { position: 'right', grid: { drawOnChartArea: false }, ticks: { color: resolveCssVar('--muted-foreground') } } },
               }} />
             </div>
           )}
         </SectionCard>
       )}
 
-      <SectionCard title="Sample intervals" subtitle="Gaps between consecutive readings (newest 2,000 rows)">
+      <SectionCard title="Sample intervals" subtitle="Gaps between consecutive readings (newest 2,000 rows); 'same second' = several readings stamped with the same second">
         {d.interval_hist.length === 0 ? <Notice>No readings in this window.</Notice> : (
           <div style={{ height: 200 }}>
             <Bar data={{
-              labels: d.interval_hist.map(h => (h.le == null ? '> 15 min' : h.le < 60 ? `≤ ${h.le} s` : `≤ ${h.le / 60} min`)),
-              datasets: [{ label: 'Intervals', data: d.interval_hist.map(h => h.count), backgroundColor: tokens.primary }],
-            }} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }} />
+              labels: d.interval_hist.map(h => (h.le == null ? '> 15 min' : h.le === 0 ? 'same second' : h.le < 60 ? `≤ ${h.le} s` : `≤ ${h.le / 60} min`)),
+              datasets: [{ label: 'Intervals', data: d.interval_hist.map(h => h.count), backgroundColor: resolveCssVar('--primary') }],
+            }} options={{ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+                          scales: { x: { ticks: { color: resolveCssVar('--muted-foreground') } }, y: { ticks: { color: resolveCssVar('--muted-foreground') } } } }} />
           </div>
         )}
       </SectionCard>

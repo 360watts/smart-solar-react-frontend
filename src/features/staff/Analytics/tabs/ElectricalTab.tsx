@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiService } from '../../../../services/api';
+import { cached } from '../fetchCache';
 import { SectionCard, LoadingBlock } from '../sections/shared';
 import type { Range, Scope } from '../scope';
 import GridSection, { type GridReport } from './GridSection';
@@ -51,7 +52,7 @@ export default function ElectricalTab({ scope, range }: { scope: Exclude<Scope, 
     let cancelled = false;
     setData(null); setError(null);
     const q = scope.kind === 'site' ? { siteId: scope.siteId } : { deviceId: scope.deviceId };
-    apiService.getAnalyticsElectrical(q, startIso, endIso)
+    cached(`elec:${scope.kind === 'site' ? `site:${scope.siteId}` : `device:${scope.deviceId}`}:${startIso}:${endIso}`, () => apiService.getAnalyticsElectrical(q, startIso, endIso))
       .then(r => { if (!cancelled) setData(r); })
       .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load electrical data'); });
     return () => { cancelled = true; };

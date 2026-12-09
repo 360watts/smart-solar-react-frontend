@@ -1841,20 +1841,16 @@ class ApiService {
     return this.request('/analytics/picker/');
   }
 
+  async getAnalyticsEnergy(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): Promise<any> {
+    return this.request(`/analytics/energy/?${this.analyticsQuery(scope, start, end)}`);
+  }
+
   async getAnalyticsPlugDetail(plugId: number, start?: string, end?: string): Promise<any> {
     return this.request(`/analytics/plugs/${plugId}/detail/?${this.analyticsQuery({}, start, end)}`);
   }
 
   async getAnalyticsElectrical(scope: { siteId?: string; deviceId?: number }, start?: string, end?: string): Promise<any> {
     return this.request(`/analytics/electrical/?${this.analyticsQuery(scope, start, end)}`);
-  }
-
-  async getDailyReports(siteId: string): Promise<{ reports: { date: string; has_narrative: boolean; headline: string | null }[] }> {
-    return this.request(`/analytics/daily-reports/?site_id=${encodeURIComponent(siteId)}`);
-  }
-
-  async getDailyReport(siteId: string, date: string): Promise<any> {
-    return this.request(`/analytics/daily-reports/${encodeURIComponent(siteId)}/${date}/`);
   }
 
   async getDeviceDashboard(deviceId: number, hours = 24): Promise<any> {
