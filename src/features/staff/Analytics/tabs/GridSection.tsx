@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
 import type { ChartOptions } from 'chart.js';
-import { SectionCard, StatRow, StatTile } from '../sections/shared';
+import { SectionCard, StatRow, StatTile, useChartZoomState, ZoomResetButton } from '../sections/shared';
+import { createDragZoomPlugins } from '../../../../shared/components/SiteDataPanel/chartUtils';
 import { fmtMinutes } from '../scope';
 import { fmtDateIst, fmtStamp, fmtTimeIst } from '../ist';
 import { Notice, Table, Td, useTokens } from './ui';
@@ -34,12 +35,16 @@ const trend = (now: Record<PhaseKey, number>, base: Record<PhaseKey, number>) =>
 
 // One legend entry per line group: the second line of a pair is hidden.
 const HIDE = new Set(['Trip limit low', 'Supply low']);
-function makeOptions(stamps: string[], longWindow: boolean): ChartOptions<'line'> {
+const LIMIT_LINES = new Set(['Trip limits', 'Trip limit low', 'Supply ±6%', 'Supply low', 'Grid code']);
+function makeOptions(stamps: string[], longWindow: boolean, onZoom: () => void): ChartOptions<'line'> {
   return {
     responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
     plugins: {
+      zoom: createDragZoomPlugins(onZoom),
       legend: { labels: { boxWidth: 12, font: { size: 11 }, filter: i => !HIDE.has(i.text) } },
-      tooltip: { callbacks: { title: items => (items.length ? t(stamps[items[0].dataIndex]) : '') } },
+      // The flat limit lines are in the legend; repeating them on every hover is noise.
+      tooltip: { filter: i => !LIMIT_LINES.has(i.dataset.label ?? ''), callbacks: { title: items => (items.length ? t(stamps[items[0].dataIndex]) : '') } },
     },
     scales: {
       x: { ticks: { maxTicksLimit: 8, maxRotation: 0, font: { size: 10 },
@@ -98,12 +103,19 @@ export default function GridSection({ grid }: { grid: GridReport }) {
 
   const stamps = useMemo(() => grid.series.map(p => p.t), [grid]);
   const hasHz = grid.series.some(p => p.hz != null);
-  const opts = useMemo(() => {
+  const vZoom = useChartZoomState();
+  const hzZoom = useChartZoomState();
+  // Memoized on the data only: rebuilding options on any other render would wipe the zoom.
+  const [opts, hzOpts] = useMemo(() => {
     const span = stamps.length ? new Date(stamps[stamps.length - 1]).getTime() - new Date(stamps[0]).getTime() : 0;
-    return makeOptions(stamps, span > 48 * 3_600_000);
+    return [makeOptions(stamps, span > 48 * 3_600_000, () => vZoom.onZoomComplete.current()),
+            makeOptions(stamps, span > 48 * 3_600_000, () => hzZoom.onZoomComplete.current())];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stamps]);
+  const zoomed = vZoom.isZoomed || hzZoom.isZoomed;
+  const resetZoom = () => { vZoom.resetZoom(); hzZoom.resetZoom(); };
   const flat = (y: number, label: string, color: string) =>
-    ({ label, data: stamps.map(() => y), borderColor: color, borderDash: [6, 4], borderWidth: 1, pointRadius: 0, spanGaps: false, normalized: true });
+    ({ label, data: stamps.map(() => y), borderColor: color, borderDash: [6, 4], borderWidth: 1, pointRadius: 0, pointHoverRadius: 0, spanGaps: false, normalized: true });
   const chart = useMemo(() => ({
     labels: stamps,
     datasets: [
@@ -155,10 +167,11 @@ export default function GridSection({ grid }: { grid: GridReport }) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Voltage per phase" subtitle="Power cuts are left out. Dashed: the inverter's trip limit (red) and the 230 V ±6% supply limits (green).">
-        {grid.series.length ? <div style={{ height: 240 }}><Line data={chart} options={opts} /></div> : <Notice>No grid readings in this window.</Notice>}
+      <SectionCard title="Voltage per phase" subtitle="Power cuts are left out. Dashed: the inverter's trip limit (red) and the 230 V ±6% supply limits (green). Drag or Ctrl+scroll to zoom."
+                   action={<ZoomResetButton visible={zoomed} onClick={resetZoom} />}>
+        {grid.series.length ? <div style={{ height: 240 }}><Line ref={vZoom.chartRef} data={chart} options={opts} /></div> : <Notice>No grid readings in this window.</Notice>}
         {grid.series.length > 0 && (hasHz
-          ? <div style={{ height: 140, marginTop: 12 }}><Line data={hzChart} options={opts} /></div>
+          ? <div style={{ height: 140, marginTop: 12 }}><Line ref={hzZoom.chartRef} data={hzChart} options={hzOpts} /></div>
           : <Notice>No frequency readings in this window.</Notice>)}
       </SectionCard>
 

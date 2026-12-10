@@ -1,15 +1,13 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import {
   Chart as ChartJS,
   CategoryScale, LinearScale, PointElement, LineElement, BarElement,
   Tooltip as CJTooltip, Legend as CJLegend, Filler,
-  type ChartOptions,
 } from 'chart.js';
 import ZoomPlugin from 'chartjs-plugin-zoom';
 import { useTheme } from '../../../../contexts/ThemeContext';
 import { getDesignTokens } from '../../../../shared/theme';
-import { resolveCssVar } from '../../../../shared/lib/resolveCssVar';
-import { createDragZoomPlugins, useChartZoomState, ZoomResetButton } from '../../../../shared/components/SiteDataPanel/chartUtils';
+import { useChartZoomState, ZoomResetButton } from '../../../../shared/components/SiteDataPanel/chartUtils';
 
 ChartJS.register(
   CategoryScale, LinearScale, PointElement, LineElement, BarElement,
@@ -59,56 +57,6 @@ export function StatTile({ label, value, sub, accent }: { label: string; value: 
 
 export function StatRow({ children }: { children: React.ReactNode }) {
   return <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>{children}</div>;
-}
-
-// ─── Chart option builders ────────────────────────────────────────────────────
-// Memoized on theme + accent only — never rebuilt on a poll tick, or
-// chartjs-plugin-zoom's scale-min/max mutation gets wiped on the next render
-// (the bug fixed in NodeDetailModal.tsx this session).
-
-export function useLineChartOptions(accentColor: string, onZoomComplete: () => void, yLabel?: string): ChartOptions<'line'> {
-  const { isDark } = useTheme();
-  const tickColor = resolveCssVar('--muted-foreground');
-  const ttBg = resolveCssVar('--popover');
-  const ttTitle = resolveCssVar('--foreground');
-  const ttBody = resolveCssVar('--muted-foreground');
-
-  return useMemo(() => ({
-    responsive: true, maintainAspectRatio: false, animation: false,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: { display: true, labels: { color: tickColor, font: { size: 11 }, boxWidth: 10, usePointStyle: true, pointStyle: 'circle' } },
-      tooltip: { backgroundColor: ttBg, titleColor: ttTitle, bodyColor: ttBody, borderColor: `${accentColor}40`, borderWidth: 1, padding: 8 },
-      zoom: createDragZoomPlugins(onZoomComplete),
-    } as any,
-    scales: {
-      x: { ticks: { color: tickColor, font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
-      y: { ticks: { color: tickColor, font: { size: 10 } }, grid: { display: false }, title: yLabel ? { display: true, text: yLabel, color: tickColor, font: { size: 9 } } : undefined },
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [isDark, accentColor]);
-}
-
-export function useBarChartOptions(accentColor: string, onZoomComplete: () => void, yLabel?: string): ChartOptions<'bar'> {
-  const { isDark } = useTheme();
-  const tickColor = resolveCssVar('--muted-foreground');
-  const ttBg = resolveCssVar('--popover');
-  const ttTitle = resolveCssVar('--foreground');
-  const ttBody = resolveCssVar('--muted-foreground');
-
-  return useMemo(() => ({
-    responsive: true, maintainAspectRatio: false, animation: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: { backgroundColor: ttBg, titleColor: ttTitle, bodyColor: ttBody, borderColor: `${accentColor}40`, borderWidth: 1, padding: 8 },
-      zoom: createDragZoomPlugins(onZoomComplete),
-    } as any,
-    scales: {
-      x: { ticks: { color: tickColor, font: { size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }, grid: { display: false } },
-      y: { ticks: { color: tickColor, font: { size: 10 } }, grid: { display: false }, title: yLabel ? { display: true, text: yLabel, color: tickColor, font: { size: 9 } } : undefined },
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [isDark, accentColor]);
 }
 
 export function LoadingBlock({ height = 180 }: { height?: number }) {

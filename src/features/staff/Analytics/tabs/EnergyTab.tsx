@@ -96,7 +96,7 @@ export default function EnergyTab({ scope, range }: { scope: Exclude<Scope, { ki
         {data.strings.live.length === 0 ? <Notice>No string produced in this window.</Notice> : (
           <>
             <div style={{ height: 220 }}>
-              <Line data={stringChart!} options={{ responsive: true, maintainAspectRatio: false, animation: false,
+              <Line data={stringChart!} options={{ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
                 plugins: { legend: { labels: { color: muted } } }, scales: { x: axis, y: { ...axis, title: { display: true, text: 'W', color: muted } } } }} />
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 10, fontSize: '0.84rem', color: tokens.textMuted }}>
@@ -139,7 +139,7 @@ export default function EnergyTab({ scope, range }: { scope: Exclude<Scope, { ki
         </StatRow>
         {inv.temp_series.length > 1 && (
           <div style={{ height: 180 }}>
-            <Line data={tempChart!} options={{ responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } },
+            <Line data={tempChart!} options={{ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: false } },
               scales: { x: { ...axis, ticks: { ...axis.ticks, maxTicksLimit: 8, maxRotation: 0 } }, y: axis } }} />
           </div>
         )}

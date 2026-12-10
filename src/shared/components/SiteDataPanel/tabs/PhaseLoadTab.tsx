@@ -453,7 +453,7 @@ interface PhaseLoadTabProps {
   ctLatest?: any;
 }
 
-const PhaseLoadTab: React.FC<PhaseLoadTabProps> = ({ siteId, phaseLoad, loadForecast, smartDevices, latest, isDark, hours, onHoursChange, forecastAccuracy, onRefreshVsActual, ctLatest }) => {
+const PhaseLoadTab: React.FC<PhaseLoadTabProps> = ({ siteId, phaseLoad, loadForecast, smartDevices, isDark, hours, onHoursChange, forecastAccuracy, onRefreshVsActual }) => {
   const [phaseForecastSubTab, setPhaseForecastSubTab] = useState<'chart' | 'accuracy'>('chart');
   const [evHistory, setEvHistory] = useState<any[]>([]);
   const [ctHistoryRows, setCtHistoryRows] = useState<any[]>([]);
@@ -727,57 +727,6 @@ const PhaseLoadTab: React.FC<PhaseLoadTabProps> = ({ siteId, phaseLoad, loadFore
     return rows;
   }, [phaseLoad, evHistory, ctHistoryRows, siteHistoryRows, loadBucketMinutes, hours]);
 
-  const resolvedLoadChartData = useMemo(() => {
-    const now = new Date();
-    const todayIst = now.toLocaleDateString('en-CA', { timeZone: IST });
-    const freshSmartLatest = (device: any) => {
-      const ts = device?.latest?.timestamp;
-      if (!ts) return null;
-      return Date.now() - new Date(ts).getTime() <= 5 * 60 * 1000 ? device.latest : null;
-    };
-    const evLatestKw = smartDevices
-      .filter((d: any) => d.appliance_label === 'ev_charger')
-      .reduce((sum: number, d: any) => sum + ((freshSmartLatest(d)?.power_w ?? 0) / 1000), 0);
-    const invL1 = latest?.load_l1_power_w != null ? Number(latest.load_l1_power_w) / 1000 : 0;
-    const invL2 = latest?.load_l2_power_w != null ? Number(latest.load_l2_power_w) / 1000 : 0;
-    const invL3 = latest?.load_l3_power_w != null ? Number(latest.load_l3_power_w) / 1000 : 0;
-    // abs(), same reason as the bucket-aggregation block above (F-051).
-    const gridL1 = ctLatest?.active_power_l1 != null ? Math.abs(Number(ctLatest.active_power_l1) / 1000) : 0;
-    const gridL2 = ctLatest?.active_power_l2 != null ? Math.abs(Number(ctLatest.active_power_l2) / 1000) : 0;
-    const gridL3 = ctLatest?.active_power_l3 != null ? Math.abs(Number(ctLatest.active_power_l3) / 1000) : 0;
-
-    const base = chartData.length > 0
-      ? chartData
-      : [{
-          rawTs: now.getTime(),
-          rawDate: todayIst,
-          time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: IST }),
-          dateLabel: now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', timeZone: IST }),
-          inverterL1: 0, inverterL2: 0, inverterL3: 0, inverter: 0,
-          gridL1: 0, gridL2: 0, gridL3: 0, grid: 0,
-          ev: 0,
-        }];
-
-    const hasNonZero = (key: string) => base.some((row: any) => Math.abs(Number(row[key] ?? 0)) > 0.001);
-    const useInvFallback = !hasNonZero('inverterL1') && !hasNonZero('inverterL2') && !hasNonZero('inverterL3') && (invL1 > 0 || invL2 > 0 || invL3 > 0);
-    const useGridFallback = !hasNonZero('gridL1') && !hasNonZero('gridL2') && !hasNonZero('gridL3') && (gridL1 > 0 || gridL2 > 0 || gridL3 > 0);
-    const useEvFallback = !hasNonZero('ev') && evLatestKw > 0;
-
-    return base.map((row: any) => {
-      const next = { ...row };
-      if (useInvFallback) {
-        next.inverterL1 = +invL1.toFixed(2); next.inverterL2 = +invL2.toFixed(2); next.inverterL3 = +invL3.toFixed(2);
-        next.inverter = +(invL1 + invL2 + invL3).toFixed(2);
-      }
-      if (useGridFallback) {
-        next.gridL1 = +gridL1.toFixed(2); next.gridL2 = +gridL2.toFixed(2); next.gridL3 = +gridL3.toFixed(2);
-        next.grid = +(gridL1 + gridL2 + gridL3).toFixed(2);
-      }
-      if (useEvFallback) next.ev = +evLatestKw.toFixed(2);
-      return next;
-    });
-  }, [chartData, smartDevices, latest, ctLatest]);
-
   const hasEv = smartDevices.some((d: any) => d.appliance_label === 'ev_charger');
   const subTabStyle = (on: boolean): React.CSSProperties => ({
     padding: '6px 10px', borderRadius: 8, border: on ? '1px solid #0F9F8F' : '1px solid transparent',
@@ -808,7 +757,7 @@ const PhaseLoadTab: React.FC<PhaseLoadTabProps> = ({ siteId, phaseLoad, loadFore
       <div style={{ display: phaseForecastSubTab === 'chart' ? 'block' : 'none' }}>
         <LoadCard
           isDark={isDark}
-          actual={resolvedLoadChartData}
+          actual={chartData}
           invAccuracy={forecastAccuracy}
           invForward={loadForecast}
           gridAccuracy={gridAccuracy}

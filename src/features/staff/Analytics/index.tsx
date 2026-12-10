@@ -33,21 +33,17 @@ export default function Analytics() {
   const debEnd = useDebouncedValue(customEnd, { delay: 500 });
 
   useEffect(() => {
-    const picker = apiService.getAnalyticsPicker();
-    picker.then(r => setDevices(r.sites.flatMap(s => s.devices.map(d => ({ ...d, siteId: s.site_id })))))
-      .catch(() => undefined);
-    apiService.getAllSites()
-      .then((list: any[]) => setSites((list ?? []).map(s => ({
-        site_id: s.site_id, display_name: s.display_name, capacity_kw: s.capacity_kw ?? null,
-        inverter_capacity_kw: s.inverter_capacity_kw ?? null, devices: Array.isArray(s.devices) ? s.devices : [],
-      }))))
-      // Viewers cannot list sites: use the sites they hold whole, from the (already filtered) picker.
-      .catch(() => picker
-        .then(r => setSites(r.sites.filter(s => s.whole_site && s.site_id).map(s => ({
+    // One request: the picker lists devices by site (filtered for viewers) with each site's name and capacities.
+    // Sites shown = the ones held whole (all of them for staff); a site with no active device has nothing to analyse.
+    apiService.getAnalyticsPicker()
+      .then(r => {
+        setDevices(r.sites.flatMap(s => s.devices.map(d => ({ ...d, siteId: s.site_id }))));
+        setSites(r.sites.filter(s => s.whole_site && s.site_id).map(s => ({
           site_id: s.site_id as string, display_name: s.display_name || (s.site_id as string), capacity_kw: s.capacity_kw ?? null,
           inverter_capacity_kw: s.inverter_capacity_kw ?? null, devices: [],
-        }))))
-        .catch(() => setSites([])));
+        })));
+      })
+      .catch(() => setSites([]));
   }, []);
 
   const tab = (params.get('tab') as TabKey) || 'devices';
@@ -82,7 +78,9 @@ export default function Analytics() {
   // "now" is read once per window choice, so tabs do not refetch on every render (switch windows to refresh).
   const stableRange = useMemo(() => windowRange(win, debStart, debEnd), [win, debStart, debEnd]);
   const siteForTabs = scope?.siteId ? sites?.find(s => s.site_id === scope.siteId) ?? null : null;
-  const activeTab = TABS.find(t => t.key === tab) ?? TABS[0];
+  // Energy & inverter is a site view; a device's energy sections live in its Devices drill-down.
+  const tabs = scope?.kind === 'site' ? TABS : TABS.filter(t => t.key !== 'energy');
+  const activeTab = tabs.find(t => t.key === tab) ?? tabs[0];
 
   const selectStyle: React.CSSProperties = {
     background: tokens.surface, border: `1px solid ${tokens.border}`, borderRadius: 10, padding: '8px 12px',
@@ -147,7 +145,7 @@ export default function Analytics() {
       )}
 
       <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 18, borderBottom: `1px solid ${tokens.border}`, overflowX: 'auto' }}>
-        {TABS.map(t => {
+        {tabs.map(t => {
           const Icon = t.icon;
           const active = activeTab.key === t.key;
           return (
@@ -170,9 +168,9 @@ export default function Analytics() {
       ) : !stableRange ? (
         <Notice>Pick a start and end date (end after start, at most 31 days).</Notice>
       ) : activeTab.key === 'devices' ? (
-        <DevicesTab scope={scope} range={stableRange} win={win} site={siteForTabs} onOpenDevice={openDevice} />
+        <DevicesTab scope={scope} range={stableRange} site={siteForTabs} onOpenDevice={openDevice} />
       ) : scope.kind === 'plug' ? (
-        <Notice>Plugs have no {activeTab.key === 'energy' ? 'inverter energy' : 'electrical checks'}; see the Devices tab.</Notice>
+        <Notice>Plugs have no electrical checks; see the Devices tab.</Notice>
       ) : activeTab.key === 'energy' ? (
         <EnergyTab scope={scope} range={stableRange} />
       ) : (

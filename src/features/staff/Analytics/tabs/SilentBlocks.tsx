@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Line } from 'react-chartjs-2';
 import type { ChartOptions } from 'chart.js';
-import { SectionCard, StatRow, StatTile } from '../sections/shared';
+import { SectionCard, StatRow, StatTile, useChartZoomState, ZoomResetButton } from '../sections/shared';
+import { createDragZoomPlugins } from '../../../../shared/components/SiteDataPanel/chartUtils';
 import { fmtAgo, fmtMinutes } from '../scope';
 import { fmtStamp as t } from '../ist';
 import { Notice, Table, Td, useTokens } from './ui';
@@ -125,19 +126,22 @@ export function Pattern({ drops }: { drops: Drops }) {
   );
 }
 
-const powerOptions: ChartOptions<'line'> = {
-  responsive: true, maintainAspectRatio: false, animation: false,
-  plugins: { legend: { display: false } },
-  scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 0, font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } },
-};
-
 export function PowerSeries({ series }: { series: { t: string; w: number | null }[] }) {
+  const zoom = useChartZoomState();
+  // Built once per mount: new options on a re-render would wipe the zoom.
+  const options = useMemo<ChartOptions<'line'>>(() => ({
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { display: false }, zoom: createDragZoomPlugins(() => zoom.onZoomComplete.current()) } as any,
+    scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 0, font: { size: 10 } } }, y: { ticks: { font: { size: 10 } } } },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), []);
+  const data = useMemo(() => ({ labels: series.map(p => t(p.t)), datasets: [{ label: 'W', data: series.map(p => p.w), borderColor: '#1d4ed8', borderWidth: 1.4, pointRadius: 0, spanGaps: false, normalized: true }] }), [series]);
   if (!series.length) return null;
   return (
-    <SectionCard title="Power" subtitle="5-minute average">
+    <SectionCard title="Power" subtitle="5-minute average · drag or Ctrl+scroll to zoom" action={<ZoomResetButton visible={zoom.isZoomed} onClick={zoom.resetZoom} />}>
       <div style={{ height: 180 }}>
-        <Line data={{ labels: series.map(p => t(p.t)), datasets: [{ label: 'W', data: series.map(p => p.w), borderColor: '#1d4ed8', borderWidth: 1.4, pointRadius: 0, spanGaps: false, normalized: true }] }}
-              options={powerOptions} />
+        <Line ref={zoom.chartRef} data={data} options={options} />
       </div>
     </SectionCard>
   );

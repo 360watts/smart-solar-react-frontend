@@ -8,15 +8,15 @@ import { fmtDateIst, fmtStamp, fmtTimeIst } from '../ist';
 import { Pattern, PowerSeries, SilentBanner, WhyStopped, type Drops, type Why } from './SilentBlocks';
 import type { DeviceRow } from './DevicesTab';
 import SiteSections from '../SiteSections';
-import type { AnalyticsSite, AnalyticsWindow } from '../types';
+import type { AnalyticsSite } from '../types';
 import { Heatmap, Notice, Pill, Table, Td, toneColors, useTokens } from './ui';
 import { resolveCssVar } from '../../../../shared/lib/resolveCssVar';
 
 interface Detail extends DeviceRow {
   last_heartbeat?: string | null;
   free_heap_median?: number | null;
-  heartbeat_series: { hour: string; count: number; rssi: number | null; free_heap_min: number | null }[];
-  interval_hist: { le: number | null; count: number }[];
+  heartbeat_series?: { hour: string; count: number; rssi: number | null; free_heap_min: number | null }[];
+  interval_hist?: { le: number | null; count: number }[];
   power_series?: { t: string; w: number | null }[];
   why_stopped?: Why | null;
   drops?: Drops;
@@ -27,8 +27,8 @@ interface Detail extends DeviceRow {
 
 const hourLabel = (iso: string) => `${fmtDateIst(iso)} ${fmtTimeIst(iso)}`;
 
-export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
-  kind: 'device' | 'plug'; deviceId: number; range: Range; win: AnalyticsWindow; site: AnalyticsSite | null;
+export default function DeviceDrilldown({ kind, deviceId, range, site }: {
+  kind: 'device' | 'plug'; deviceId: number; range: Range; site: AnalyticsSite | null;
 }) {
   const tokens = useTokens();
   const [d, setD] = useState<Detail | null>(null);
@@ -61,7 +61,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
   }, [kind, deviceId, startIso, endIso]);
 
   const hbChart = useMemo(() => {
-    if (!d) return null;
+    if (!d?.heartbeat_series) return null;  // plugs have no heartbeats
     const s = d.heartbeat_series;
     // Chart.js paints on canvas, which can't read var(--x): resolve the theme colours first (else they draw black).
     const [primary, muted, warning] = ['--primary', '--muted-foreground', '--warning'].map(v => resolveCssVar(v));
@@ -126,7 +126,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
 
       {d.kind !== 'plug' && hbChart && (
         <SectionCard title="Link and memory" subtitle="Hourly heartbeat RSSI and count, and free heap where the firmware sends it">
-          {d.heartbeat_series.length === 0 ? <Notice>No heartbeats in this window.</Notice> : (
+          {!d.heartbeat_series?.length ? <Notice>No heartbeats in this window.</Notice> : (
             <div style={{ height: 240 }}>
               <Line data={hbChart} options={{
                 responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -140,6 +140,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
         </SectionCard>
       )}
 
+      {d.interval_hist && (
       <SectionCard title="Sample intervals" subtitle="Gaps between consecutive readings (newest 2,000 rows); 'same second' = several readings stamped with the same second">
         {d.interval_hist.length === 0 ? <Notice>No readings in this window.</Notice> : (
           <div style={{ height: 200 }}>
@@ -151,6 +152,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
           </div>
         )}
       </SectionCard>
+      )}
 
       {d.kind !== 'plug' && (d.earlier ?? []).map(e => (
         <SectionCard key={e.from} title={`Earlier as ${e.type === 'energy_meter' ? 'energy meter' : e.type}`}
@@ -209,7 +211,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
       )}
       {/* The gateway reads the inverter, so the site's energy and solar analysis belongs to it. */}
       {d.kind === 'gateway' && site && site.site_id === d.site_id && (
-        <SiteSections site={site} range={eff} win={win} />
+        <SiteSections site={site} range={eff} />
       )}
     </>
   );

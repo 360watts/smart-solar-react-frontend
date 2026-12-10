@@ -1,19 +1,15 @@
 import React, { useMemo } from 'react';
 import EnergyFlowBlock from '../../../../shared/components/EnergyFlow';
-import { computeCumulativeEnergy, latestFlowFromRow } from '../compute';
-import { SectionCard, StatRow, StatTile } from './shared';
-import type { TelemetryRow, AnalyticsWindow } from '../types';
-
-const WINDOW_LABEL: Record<AnalyticsWindow, string> = {
-  '24h': 'last 24 hours', '7d': 'last 7 days', '30d': 'last 30 days', custom: 'the selected range',
-};
+import { latestFlowFromRow } from '../compute';
+import { SectionCard } from './shared';
+import type { TelemetryRow } from '../types';
 
 interface Props {
   siteId: string;
   telemetry: TelemetryRow[];
-  win: AnalyticsWindow;
   smartDevices?: any[];
   ctReading?: any | null;
+  action?: React.ReactNode;
 }
 
 function formatAge(ts: string | null): string {
@@ -37,45 +33,24 @@ function inverterPhasesFromRow(r: TelemetryRow | undefined) {
   };
 }
 
-export default function EnergyFlowSnapshot({ siteId, telemetry, win, smartDevices = [], ctReading }: Props) {
-  const live = useMemo(() => latestFlowFromRow(telemetry[telemetry.length - 1]), [telemetry]);
-  const cumulative = useMemo(() => computeCumulativeEnergy(telemetry), [telemetry]);
-  const selfConsumption = cumulative.pvKwh > 0
-    ? Math.max(0, Math.min(1, (cumulative.pvKwh - cumulative.gridExportKwh) / cumulative.pvKwh))
-    : null;
+export default function EnergyFlowSnapshot({ siteId, telemetry, smartDevices = [], ctReading, action }: Props) {
+  const newest = telemetry[telemetry.length - 1];
+  const live = useMemo(() => latestFlowFromRow(newest), [newest]);
 
   return (
-    <SectionCard
-      title="Energy Flow"
-      subtitle={`Live power flow (as of ${formatAge(live.ts)}) · cumulative totals below are for ${WINDOW_LABEL[win]} (${cumulative.sampleCount} samples)`}
-    >
-      {telemetry.length > 0 ? (
+    <SectionCard title="Energy Flow" subtitle={`Power flow at the end of the window (as of ${formatAge(live.ts)})`} action={action}>
+      {newest ? (
         <EnergyFlowBlock
           pvKw={live.pvKw} loadKw={live.loadKw} gridKw={live.gridKw}
           battKw={live.battKw} battSoc={live.battSoc}
           siteId={siteId} smartDevices={smartDevices} ctReading={ctReading}
-          inverterPhases={inverterPhasesFromRow(telemetry[telemetry.length - 1])}
+          inverterPhases={inverterPhasesFromRow(newest)}
         />
       ) : (
         <div style={{ padding: 24, textAlign: 'center', color: 'var(--muted-foreground)', fontSize: 13 }}>
-          No telemetry for this window
+          No inverter readings in the last hour of this window
         </div>
       )}
-
-      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--muted-foreground)', margin: '18px 0 10px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-        Cumulative · {WINDOW_LABEL[win]}
-      </div>
-      <StatRow>
-        <StatTile label="Self-Consumption" value={selfConsumption != null ? `${(selfConsumption * 100).toFixed(0)}%` : '—'} sub="of PV generated, consumed on-site" />
-        <StatTile label="PV Generated" value={`${cumulative.pvKwh.toFixed(1)} kWh`} />
-        <StatTile label="Load Consumed" value={`${cumulative.loadKwh.toFixed(1)} kWh`} />
-      </StatRow>
-      <StatRow>
-        <StatTile label="Grid Imported" value={`${cumulative.gridImportKwh.toFixed(1)} kWh`} />
-        <StatTile label="Grid Exported" value={`${cumulative.gridExportKwh.toFixed(1)} kWh`} />
-        <StatTile label="Battery Charged" value={`${cumulative.battChargeKwh.toFixed(1)} kWh`} />
-        <StatTile label="Battery Discharged" value={`${cumulative.battDischargeKwh.toFixed(1)} kWh`} />
-      </StatRow>
     </SectionCard>
   );
 }

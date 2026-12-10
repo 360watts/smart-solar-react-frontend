@@ -31,14 +31,6 @@ export interface TelemetryRow {
   [key: string]: unknown;
 }
 
-export interface ForecastRow {
-  timestamp?: string;
-  forecast_for?: string;
-  p10_kw?: number | null;
-  p50_kw?: number | null;
-  p90_kw?: number | null;
-}
-
 export interface EnergySummaryWindow {
   pv_gen_kwh?: number;
   load_kwh?: number;

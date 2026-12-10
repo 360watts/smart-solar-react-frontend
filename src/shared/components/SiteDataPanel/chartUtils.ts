@@ -24,7 +24,8 @@ export function makeGradient(
 export function createDragZoomPlugins(onZoomComplete: () => void) {
   return {
     zoom: {
-      wheel:  { enabled: true, speed: 0.08 },
+      // Ctrl + wheel only: a bare wheel over the chart would zoom instead of scrolling the page.
+      wheel:  { enabled: true, speed: 0.08, modifierKey: 'ctrl' as const },
       drag: {
         enabled: true,
         backgroundColor: 'rgba(15,159,143,0.14)',

@@ -4,7 +4,7 @@ import { cached } from '../fetchCache';
 import { SectionCard, LoadingBlock, StatRow, StatTile } from '../sections/shared';
 import { deviceStatus, summarise, windowStrip } from '../devicesModel';
 import { coverageTone, fmtAgo, fmtMinutes, fmtPct, type Range, type Scope } from '../scope';
-import type { AnalyticsSite, AnalyticsWindow } from '../types';
+import type { AnalyticsSite } from '../types';
 import DeviceDrilldown from './DeviceDrilldown';
 import { Notice, Pill, Table, Td, toneColors, useTokens } from './ui';
 
@@ -65,8 +65,8 @@ export function DeviceTable({ rows, onOpen }: { rows: DeviceRow[]; onOpen?: (row
   );
 }
 
-export default function DevicesTab({ scope, range, win, site, onOpenDevice }: {
-  scope: Scope; range: Range; win: AnalyticsWindow; site: AnalyticsSite | null; onOpenDevice: (row: DeviceRow) => void;
+export default function DevicesTab({ scope, range, site, onOpenDevice }: {
+  scope: Scope; range: Range; site: AnalyticsSite | null; onOpenDevice: (row: DeviceRow) => void;
 }) {
   const tokens = useTokens();
   const [rows, setRows] = useState<DeviceRow[] | null>(null);
@@ -89,8 +89,8 @@ export default function DevicesTab({ scope, range, win, site, onOpenDevice }: {
     return () => { cancelled = true; };
   }, [scope, startIso, endIso]);
 
-  if (scope.kind === 'plug') return <DeviceDrilldown key={`plug:${scope.plugId}`} kind="plug" deviceId={scope.plugId} range={range} win={win} site={site} />;
-  if (scope.kind === 'device') return <DeviceDrilldown key={`device:${scope.deviceId}`} kind="device" deviceId={scope.deviceId} range={range} win={win} site={site} />;
+  if (scope.kind === 'plug') return <DeviceDrilldown key={`plug:${scope.plugId}`} kind="plug" deviceId={scope.plugId} range={range} site={site} />;
+  if (scope.kind === 'device') return <DeviceDrilldown key={`device:${scope.deviceId}`} kind="device" deviceId={scope.deviceId} range={range} site={site} />;
   if (error) return <Notice tone="bad">{error}</Notice>;
   if (!rows) return <LoadingBlock height={260} />;
 

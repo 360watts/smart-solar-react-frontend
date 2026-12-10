@@ -16,7 +16,7 @@ Backend design and API scenarios: `smart-solar-django-backend/docs/superpowers/s
 | AP9 | Daily report | site with reports | Daily Report tab | newest date picked; summary, analysis (markdown), device table for day / 7d / 30d | live | P0 | planned |
 | AP10 | Daily report | report without narrative | open | "No analysis for this day yet" | live | P2 | removed (Dec 9: written analysis dropped, owner: patterns + metrics only) |
 | AP11 | Electrical | coim_002 | Electrical tab | per-meter phase table + checks; inverter table | live | P0 | planned |
-| AP12 | Gateway sections | coim_002, device scope on the gateway | Devices tab | drill-down ends with Energy Flow, Performance, Solar Resource, Utilization (the inverter's data) | live | P1 | planned |
+| AP12 | Gateway sections | coim_002, device scope on the gateway | Devices tab | drill-down ends with the Energy Flow at the window's end (last hour read, no polling) and a link to the Energy & inverter tab; window totals only in that tab | live | P1 | planned |
 | AP14 | Gateway sections | removed 2026-12-09 | Grid Reliability and Power Quality cards replaced by the grid section (AP18) | not applicable | live | P1 | removed |
 | AP15 | Gateway sections | device scope on a meter | Devices / Electrical tabs | no energy or grid sections (they belong to the gateway) | live | P1 | planned |
 | AP16 | Tabs | old link `?tab=energy` or `?tab=grid` | open | falls back to the Devices tab | live | P3 | planned |
