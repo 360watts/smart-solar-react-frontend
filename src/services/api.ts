@@ -1061,7 +1061,8 @@ class ApiService {
 
   async getSmartDeviceReadings(deviceId: number, hours: number = 24): Promise<{ timestamp: string; power_w: number | null }[]> {
     try {
-      const data = await this.request(`/smart-devices/${deviceId}/readings/?hours=${hours}`);
+      // past a day, 5-min averages: 7 days raw is ~114k rows (Dec 10)
+      const data = await this.request(`/smart-devices/${deviceId}/readings/?hours=${hours}${hours > 24 ? '&bucket=5' : ''}`);
       return data ?? [];
     } catch (error) {
       console.warn('getSmartDeviceReadings error:', error);
