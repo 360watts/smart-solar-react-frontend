@@ -20,6 +20,7 @@ interface Detail extends DeviceRow {
   power_series?: { t: string; w: number | null }[];
   why_stopped?: Why | null;
   drops?: Drops;
+  earlier?: { type: string; from: string; to: string; heartbeats: number; reboots: number | null; free_heap_min: number | null; events: Record<string, number> }[];
   event_log: { at: string; device_ts: string | null; event: string; payload: Record<string, unknown> }[];
   incident_log: { id: number; title: string; severity: string; status: string; category: string; ts_start: string; ts_end: string | null }[];
 }
@@ -69,7 +70,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
       datasets: [
         { label: 'RSSI %', data: s.map(p => p.rssi), borderColor: primary, yAxisID: 'y', pointRadius: 0, spanGaps: false },
         { label: 'Heartbeats / h', data: s.map(p => p.count), borderColor: muted, borderDash: [4, 4], yAxisID: 'y1', pointRadius: 0 },
-        ...(d.kind === 'gateway' ? [{ label: 'Free heap min (kB)', data: s.map(p => (p.free_heap_min == null ? null : p.free_heap_min / 1024)), borderColor: warning, yAxisID: 'y1', pointRadius: 0 }] : []),
+        ...(s.some(p => p.free_heap_min != null) ? [{ label: 'Free heap min (kB)', data: s.map(p => (p.free_heap_min == null ? null : p.free_heap_min / 1024)), borderColor: warning, yAxisID: 'y1', pointRadius: 0 }] : []),
       ],
     };
   }, [d, tokens]);
@@ -101,11 +102,11 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
         {d.kind !== 'plug' && (
           <StatRow>
             <StatTile label="Reboots" value={String(d.reboots ?? 0)} accent={(d.reboots ?? 0) >= 3 ? tokens.warning : undefined}
-                      sub={d.kind === 'meter' ? 'uptime-counter resets' : 'boot events'} />
+                      sub={d.free_heap_min == null && d.kind === 'meter' ? 'uptime-counter resets' : 'boot events'} />
             <StatTile label="Heartbeats" value={String(d.heartbeats ?? 0)} />
             <StatTile label="RSSI" value={d.rssi_median == null ? '—' : `${d.rssi_median}%`} sub={d.rssi_min == null ? undefined : `min ${d.rssi_min}%`}
                       accent={(d.rssi_min ?? 100) < 30 ? tokens.warning : undefined} />
-            {d.kind === 'gateway' && (
+            {d.free_heap_min != null && (
               <StatTile label="Free heap" value={d.free_heap_min == null ? '—' : `${Math.round(d.free_heap_min / 1024)} kB`} sub="minimum in window" />
             )}
             <StatTile label="Incidents" value={String(d.incidents?.total ?? 0)} sub={d.incidents?.open ? `${d.incidents.open} still open` : 'none open'}
@@ -124,7 +125,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
       </SectionCard>
 
       {d.kind !== 'plug' && hbChart && (
-        <SectionCard title="Link and memory" subtitle="Hourly heartbeat RSSI and count (and free heap for gateways)">
+        <SectionCard title="Link and memory" subtitle="Hourly heartbeat RSSI and count, and free heap where the firmware sends it">
           {d.heartbeat_series.length === 0 ? <Notice>No heartbeats in this window.</Notice> : (
             <div style={{ height: 240 }}>
               <Line data={hbChart} options={{
@@ -150,6 +151,20 @@ export default function DeviceDrilldown({ kind, deviceId, range, win, site }: {
           </div>
         )}
       </SectionCard>
+
+      {d.kind !== 'plug' && (d.earlier ?? []).map(e => (
+        <SectionCard key={e.from} title={`Earlier as ${e.type === 'energy_meter' ? 'energy meter' : e.type}`}
+          subtitle={`${fmtDateIst(e.from)} to ${fmtDateIst(e.to)} (IST); not counted in the numbers above`}>
+          <StatRow>
+            <StatTile label="Heartbeats" value={e.heartbeats.toLocaleString()} />
+            {e.reboots != null && <StatTile label="Restarts" value={String(e.reboots)} />}
+            {e.free_heap_min != null && <StatTile label="Free heap min (kB)" value={Math.round(e.free_heap_min / 1024).toLocaleString()} />}
+          </StatRow>
+          {Object.keys(e.events).length > 0 && (
+            <div style={{ fontSize: 12, marginTop: 8 }}>{Object.entries(e.events).map(([k, v]) => `${k} ${v}`).join(' · ')}</div>
+          )}
+        </SectionCard>
+      ))}
 
       {d.kind !== 'plug' && (
         <SectionCard title="Events" subtitle={events.length ? events.map(([k, v]) => `${k} ${v}`).join(' · ') : 'No events in this window'}>

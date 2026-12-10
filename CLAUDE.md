@@ -218,3 +218,4 @@ Keep this block identical in every repo's CLAUDE.md. When you change it, change 
   - Include the edge cases found in design review, and a live-verification section.
   - Update the Status column in the same change that adds or fixes a test.
   - Example: `smart-solar-django-backend/docs/test-scenarios/inverter-settings-history.md`.
+- **Daily report and open checks:** run `/report` once a day; anything built but not yet proven goes in `360watts-data/docs/OPEN_CHECKS.md` with the evidence that closes it. Only the current month stays in `WORK_PROGRESS_REPORT.md`; finished months are in `360watts-data/docs/reports/`.
