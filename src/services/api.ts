@@ -1837,7 +1837,7 @@ class ApiService {
     return this.request(`/analytics/devices/${deviceId}/detail/?${this.analyticsQuery({}, start, end)}`);
   }
 
-  async getAnalyticsPicker(): Promise<{ sites: { site_id: string | null; devices: { kind: 'gateway' | 'meter' | 'plug'; id: number; name: string; serial: string }[] }[] }> {
+  async getAnalyticsPicker(): Promise<{ sites: { site_id: string | null; display_name?: string | null; capacity_kw?: number | null; inverter_capacity_kw?: number | null; whole_site?: boolean; devices: { kind: 'gateway' | 'meter' | 'plug'; id: number; name: string; serial: string }[] }[] }> {
     return this.request('/analytics/picker/');
   }
 

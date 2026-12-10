@@ -31,7 +31,7 @@ describe('PersonDialog', () => {
     render(<PersonDialog {...props()} />);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     expect(screen.getByText('No changes')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Operator' }));
     expect(screen.getByText(/pick at least one site/i)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('coim_002 · Coimbatore home'.split(' · ')[0], { exact: false }));
     expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe('PersonDialog', () => {
   it('saves the whole record with the new role and sites', async () => {
     const p = props();
     render(<PersonDialog {...p} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Operator' }));
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(api.updateEmployee).toHaveBeenCalled());
@@ -89,7 +89,7 @@ describe('PersonDialog', () => {
   it('asks before closing with unsaved changes', () => {
     const p = props();
     render(<PersonDialog {...p} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Viewer' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Operator' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(p.onClose).not.toHaveBeenCalled();
     // Footer has its own Discard; the confirm dialog's is the danger one.

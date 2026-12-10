@@ -44,7 +44,7 @@ describe('InviteDialog', () => {
   it('a viewer needs a site or a device; picks show as chips', () => {
     render(<InviteDialog {...props()} />);
     fill();
-    fireEvent.click(screen.getByRole('radio', { name: /viewer/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /operator/i }));
     expect(screen.getByText(/pick at least one site or device/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /single devices/i }));
     fireEvent.click(screen.getByRole('checkbox'));

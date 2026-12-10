@@ -16,7 +16,7 @@ export function CompareRoles({ isDark, onClose }: { isDark: boolean; onClose: ()
           <thead>
             <tr>
               <th style={{ ...cell, borderTop: 0 }}><span className="sr-only">What</span></th>
-              {['Admin', 'Employee', 'Viewer'].map((h) => <th key={h} scope="col" style={{ ...cell, borderTop: 0, color: t.ink2, fontWeight: 500 }}>{h}</th>)}
+              {['Admin', 'Employee', 'Operator'].map((h) => <th key={h} scope="col" style={{ ...cell, borderTop: 0, color: t.ink2, fontWeight: 500 }}>{h}</th>)}
             </tr>
           </thead>
           <tbody>

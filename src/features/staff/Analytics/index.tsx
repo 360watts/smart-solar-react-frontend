@@ -1,4 +1,4 @@
-// Technical Analytics (admin). Scope bar (a site, or any one device incl. site-less) + window + tabs.
+// Technical Analytics (all staff; viewers see only their own sites/devices, filtered by the backend). Scope bar (a site, or any one device incl. site-less) + window + tabs.
 // Design: smart-solar-django-backend/docs/superpowers/specs/2026-12-09-technical-analytics-design.md
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -33,15 +33,21 @@ export default function Analytics() {
   const debEnd = useDebouncedValue(customEnd, { delay: 500 });
 
   useEffect(() => {
+    const picker = apiService.getAnalyticsPicker();
+    picker.then(r => setDevices(r.sites.flatMap(s => s.devices.map(d => ({ ...d, siteId: s.site_id })))))
+      .catch(() => undefined);
     apiService.getAllSites()
       .then((list: any[]) => setSites((list ?? []).map(s => ({
         site_id: s.site_id, display_name: s.display_name, capacity_kw: s.capacity_kw ?? null,
         inverter_capacity_kw: s.inverter_capacity_kw ?? null, devices: Array.isArray(s.devices) ? s.devices : [],
       }))))
-      .catch(() => setSites([]));
-    apiService.getAnalyticsPicker()
-      .then(r => setDevices(r.sites.flatMap(s => s.devices.map(d => ({ ...d, siteId: s.site_id })))))
-      .catch(() => undefined);
+      // Viewers cannot list sites: use the sites they hold whole, from the (already filtered) picker.
+      .catch(() => picker
+        .then(r => setSites(r.sites.filter(s => s.whole_site && s.site_id).map(s => ({
+          site_id: s.site_id as string, display_name: s.display_name || (s.site_id as string), capacity_kw: s.capacity_kw ?? null,
+          inverter_capacity_kw: s.inverter_capacity_kw ?? null, devices: [],
+        }))))
+        .catch(() => setSites([])));
   }, []);
 
   const tab = (params.get('tab') as TabKey) || 'devices';
@@ -58,7 +64,9 @@ export default function Analytics() {
       return { kind: 'device', deviceId: id, siteId: devices.find(d => d.kind !== 'plug' && d.id === id)?.siteId ?? null };
     }
     const siteId = siteParam || sites?.[0]?.site_id;
-    return siteId ? { kind: 'site', siteId } : null;
+    if (siteId) return { kind: 'site', siteId };
+    const gear = devices.find(d => d.kind !== 'plug');  // a viewer given single devices only
+    return gear ? { kind: 'device', deviceId: gear.id, siteId: gear.siteId } : null;
   }, [plugParam, deviceParam, siteParam, sites, devices]);
 
   const set = (next: Record<string, string | null>) => {
@@ -104,7 +112,7 @@ export default function Analytics() {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <div style={{ display: 'flex', gap: 2, padding: 2, borderRadius: 8, background: tokens.surfaceMuted }}>
-          <button style={segBtn(scope?.kind === 'site')} onClick={() => set({ device: null, plug: null, site: scope?.siteId ?? sites?.[0]?.site_id ?? null })}>Site</button>
+          <button style={segBtn(scope?.kind === 'site')} disabled={!sites?.length} onClick={() => set({ device: null, plug: null, site: scope?.siteId ?? sites?.[0]?.site_id ?? null })}>Site</button>
           <button style={segBtn(scope?.kind !== 'site')} onClick={() => { const gear = devices.filter(x => x.kind !== 'plug'); const d = gear.find(x => x.siteId === scope?.siteId) ?? gear[0]; if (d) pickDevice(d.kind, d.id); }}>Device</button>
         </div>
         {!scope || scope.kind === 'site' ? (

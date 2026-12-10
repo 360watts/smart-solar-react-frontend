@@ -48,12 +48,13 @@ export const ROLES: RoleInfo[] = [
   },
   {
     key: 'viewer',
-    label: 'Viewer',
+    label: 'Operator',
     blurb: 'See and run devices on chosen sites only.',
     can: [
       'Watch live power, alerts and equipment on their sites',
       'Restart or adjust devices on those sites',
       'Check battery and appliance settings',
+      'Open Analytics for their sites and devices',
     ],
     cant: [
       'See customer names, phone numbers or bills',

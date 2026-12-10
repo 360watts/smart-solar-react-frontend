@@ -15,13 +15,13 @@ export interface Filters { team: number[]; site: string | null; deviceOps: boole
 export const NO_FILTERS: Filters = { team: [], site: null, deviceOps: null, signIn: null, employment: [] };
 export const DEFAULT_SORT: Sort = { key: 'name', desc: false };
 export const SORT_LABEL: Record<SortKey, [string, string]> = {
-  name: ['Name A to Z', 'Name Z to A'], role: ['Role, admins first', 'Role, viewers first'], team: ['Team A to Z', 'Team Z to A'],
+  name: ['Name A to Z', 'Name Z to A'], role: ['Role, admins first', 'Role, operators first'], team: ['Team A to Z', 'Team Z to A'],
   sign_in: ["Sign-in, can't sign in first", 'Sign-in, can sign in first'], last_active: ['Last sign-in, oldest first', 'Last sign-in, newest first'],
   joined: ['Joined, oldest first', 'Joined, newest first'],
 };
 const VIEWS: { key: View; label: string }[] = [
   { key: 'all', label: 'Everyone' }, { key: 'admin', label: 'Admins' }, { key: 'employee', label: 'Employees' },
-  { key: 'viewer', label: 'Viewers' }, { key: 'inactive', label: "Can't sign in" },
+  { key: 'viewer', label: 'Operators' }, { key: 'inactive', label: "Can't sign in" },
 ];
 
 /** View + chips + sort -> getEmployees' role and `extra` arguments. */
