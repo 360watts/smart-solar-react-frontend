@@ -116,9 +116,15 @@ function Swatch({ item }: { item: LegendItem }) {
   );
 }
 
-export const ChartLegend: React.FC<{ items: LegendItem[] }> = ({ items }) => (
+/** With `onToggle` each name is a button that hides or shows its series; `hidden` holds the hidden names. */
+export const ChartLegend: React.FC<{ items: LegendItem[]; hidden?: ReadonlySet<string>; onToggle?: (label: string) => void }> = ({ items, hidden, onToggle }) => (
   <div data-testid="legend" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 20px', marginBottom: 10 }}>
-    {items.map(it => (
+    {items.map(it => onToggle ? (
+      <button key={it.label} type="button" aria-pressed={!hidden?.has(it.label)} title={hidden?.has(it.label) ? `Show ${it.label}` : `Hide ${it.label}`} onClick={() => onToggle(it.label)}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 32, padding: 0, border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'Rubik, sans-serif', fontSize: '0.875rem', fontWeight: 600, color: 'var(--foreground)', opacity: hidden?.has(it.label) ? 0.45 : 1, textDecoration: hidden?.has(it.label) ? 'line-through' : 'none' }}>
+        <Swatch item={it} />{it.label}
+      </button>
+    ) : (
       <span key={it.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontFamily: 'Rubik, sans-serif', fontSize: '0.875rem', fontWeight: 600, color: 'var(--foreground)' }}>
         <Swatch item={it} />{it.label}
       </span>

@@ -1293,7 +1293,7 @@ class ApiService {
     const enc = encodeURIComponent(siteId);
     // grid: meter actual + 7-day median forecast; the inverter key stays as it was (refreshVsActualData clears it)
     const grid = line === 'grid';
-    return cacheService.dedup(`load_forecast_accuracy_${siteId}_${days}_${lead}${grid ? '_grid' : ''}`, () => this.request(`/sites/${enc}/load-forecast-accuracy/?days=${days}&lead=${encodeURIComponent(lead)}${grid ? '&line=grid' : ''}`), 30 * 60 * 1000);
+    return cacheService.dedup(`load_forecast_accuracy_${siteId}_${days}_${lead}${grid ? '_grid' : ''}`, () => this.request(`/sites/${enc}/load-forecast-accuracy/?days=${days}&lead=${encodeURIComponent(lead)}${grid ? '&line=grid' : ''}`), (grid ? 5 : 30) * 60 * 1000); // grid carries the measured line too while a meter is faulty
   }
 
   async getLoadForecast(siteId: string, days: number = 2): Promise<any[]> {
@@ -2592,14 +2592,14 @@ export interface HouseSlot {
   inverter_kw: number | null; grid_board_kw: number | null; inv_out_kw: number | null; soc: number | null;
 }
 // panel_kw: the site's panel size, for kWh per kW (missing from an older backend)
-export interface HouseholdDay { panel_kw?: number | null; date: string; parts: string[]; whole_home: boolean; note: string | null; reason?: string; slots: HouseSlot[] }
+export interface HouseholdDay { panel_kw?: number | null; estimate_note?: string | null; date: string; parts: string[]; whole_home: boolean; note: string | null; reason?: string; slots: HouseSlot[] }
 export interface HouseDay {
   date: string; source: '5min' | 'daily_table'; whole_home: boolean; coverage: number | null;
   pv_kwh: number | null; home_kwh: number | null; from_solar_kwh: number | null; from_battery_kwh: number | null;
   from_grid_kwh: number | null; bought_kwh: number | null; solar_to_battery_kwh: number | null; exported_kwh: number | null;
   soc_min: number | null; soc_max: number | null;
 }
-export interface HouseholdDaily { panel_kw?: number | null; start: string; end: string; parts: string[]; note: string | null; days: HouseDay[] }
+export interface HouseholdDaily { panel_kw?: number | null; estimate_note?: string | null; start: string; end: string; parts: string[]; note: string | null; days: HouseDay[] }
 
 export interface MyOperation {
   at: string;

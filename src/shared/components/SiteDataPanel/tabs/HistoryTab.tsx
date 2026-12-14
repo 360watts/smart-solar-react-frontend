@@ -9,7 +9,7 @@ import { motion } from 'framer-motion';
 import { Bar as CJBar, Line as CJLine } from 'react-chartjs-2';
 import { BarController, Chart as ChartJS, LineController, type ChartOptions } from 'chart.js';
 import { apiService, type HouseDay, type HouseholdDay, type SiteEvent } from '../../../../services/api';
-import { useChartZoomState, ZoomResetButton } from '../chartUtils';
+import { createDragZoomPlugins, useChartZoomState, ZoomResetButton } from '../chartUtils';
 import { ChartLegend, KpiRow, KpiTile, Seg, ink, inkMuted, legendFrom, segBtn, segWrap } from './cardParts';
 import { HistoryCalendar } from './HistoryCalendar';
 import { halfHourPerKw, SLOT_MS } from './solarCardModel';
@@ -44,14 +44,18 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   const [prevDay, setPrevDay] = useState<HouseholdDay | null>(null);
   const [days, setDays] = useState<HouseDay[]>([]);
   const [panelKw, setPanelKw] = useState<number | null>(null); // none saved for the site = no per-kW figures
+  const [estimate, setEstimate] = useState<string | null>(null); // backend: the period includes days estimated from two meters
   const [events, setEvents] = useState<SiteEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set()); // series switched off in the legend
   const zoom = useChartZoomState();
+  const toggle = (name: string) => setHidden(h => { const n = new Set(h); if (!n.delete(name)) n.add(name); return n; });
 
   const range = useMemo(() => (period === 'custom' ? customRange(pick.start, pick.end, offset) : periodRange(period, offset, dayStartMs(today))),
     [period, offset, today, pick.start, pick.end]);
   const prev = useMemo(() => prevRange(range), [range]);
+  useEffect(() => { zoom.resetZoom(); }, [range.start, range.end, zoom.resetZoom]); // other days = other slots: a kept zoom would be wrong
 
   useEffect(() => {
     let live = true;
@@ -61,12 +65,12 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
       apiService.getSiteEvents(siteId, back).then(r => { if (live) setEvents(r.events); }).catch(() => { if (live) setEvents([]); }),
     ];
     if (period === 'today') {
-      jobs.push(apiService.getHouseholdDay(siteId, range.end).then(r => { if (live) { setDay(r); setPanelKw(r.panel_kw || null); } }));
+      jobs.push(apiService.getHouseholdDay(siteId, range.end).then(r => { if (live) { setDay(r); setPanelKw(r.panel_kw || null); setEstimate(r.estimate_note ?? null); } }));
       jobs.push(apiService.getHouseholdDay(siteId, prev.end).then(r => { if (live) setPrevDay(r); }));
     } else {
       // the route caps at 400 days: a long custom span skips the comparison
       const from = range.len * 2 <= MAX_DAYS ? prev.start : range.start;
-      jobs.push(apiService.getHouseholdDaily(siteId, from, range.end).then(r => { if (live) { setDays(r.days); setPanelKw(r.panel_kw || null); } }));
+      jobs.push(apiService.getHouseholdDaily(siteId, from, range.end).then(r => { if (live) { setDays(r.days); setPanelKw(r.panel_kw || null); setEstimate(r.estimate_note ?? null); } }));
     }
     Promise.all(jobs)
       .catch(e => {
@@ -114,10 +118,11 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
     if (period === 'today') {
       const slots = day?.slots ?? [];
       const labels = slots.map(s => new Date(s.ts).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' }));
-      const area = (lab: string, key: 'from_solar_kw' | 'from_battery_kw' | 'from_grid_kw', c: string) =>
-        ({ label: lab, data: slots.map(s => s[key]), borderColor: c, backgroundColor: `${c}CC`, fill: true, stack: 'home', pointRadius: 0, borderWidth: 0, tension: 0, yAxisID: 'y' });
+      // plain lines, each in its own stack: stacked without a fill, a line would sit at the sum, not its own value
+      const line = (lab: string, key: 'from_solar_kw' | 'from_battery_kw' | 'from_grid_kw', c: string) =>
+        ({ label: lab, data: slots.map(s => s[key]), borderColor: c, borderWidth: 2, fill: false, stack: key, pointRadius: 0, tension: 0, yAxisID: 'y' });
       const ds: any[] = [
-        area('From solar', 'from_solar_kw', SOLAR), area('From battery', 'from_battery_kw', BATT), area('From grid', 'from_grid_kw', GRID),
+        line('From solar', 'from_solar_kw', SOLAR), line('From battery', 'from_battery_kw', BATT), line('From grid', 'from_grid_kw', GRID),
         { label: 'Solar made', data: slots.map(s => s.pv_kw), borderColor: MADE, borderWidth: 2.5, fill: false, stack: 'pv', pointRadius: 0, tension: 0, yAxisID: 'y' },
         { label: 'Battery %', data: slots.map(s => s.soc), borderColor: BATT, borderDash: [6, 4], borderWidth: 2, fill: false, stack: 'soc', pointRadius: 0, tension: 0, yAxisID: 'soc' },
       ];
@@ -125,7 +130,7 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
         ds.push({ label: 'Inverter output', data: slots.map(s => s.inv_out_kw), borderColor: '#f43f5e', borderDash: [4, 2], borderWidth: 1.5, fill: false, stack: 'inv', pointRadius: 0, yAxisID: 'y' });
         ds.push({ label: 'Inverter-side load', data: slots.map(s => s.inverter_kw), borderColor: '#8b5cf6', borderWidth: 1.5, fill: false, stack: 'invload', pointRadius: 0, yAxisID: 'y' });
       }
-      return { labels, datasets: ds };
+      return { labels, datasets: ds.map(d => ({ ...d, hidden: hidden.has(d.label) })) };
     }
     const rows = weekly ? weeks(inRange, range) : daysOf(range).map(d => inRange.find(x => x.date === d));
     const bar = (lab: string, key: 'from_solar_kwh' | 'from_battery_kwh' | 'from_grid_kwh', c: string) =>
@@ -135,10 +140,10 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
       datasets: [
         bar('From solar', 'from_solar_kwh', SOLAR), bar('From battery', 'from_battery_kwh', BATT), bar('From grid', 'from_grid_kwh', GRID),
         { type: 'line' as const, label: 'Solar made', data: rows.map(r => r?.pv_kwh ?? null), borderColor: MADE, backgroundColor: MADE, pointRadius: 4, borderWidth: 2.5, tension: 0.25, spanGaps: true, stack: 'pv' },
-      ],
+      ].map(d => ({ ...d, hidden: hidden.has(d.label) })),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, day, days, detail, range.start, range.end, weekly]);
+  }, [period, day, days, detail, hidden, range.start, range.end, weekly]);
 
   const perKwRef = useRef<{ rows: (number | null)[]; what: string }>({ rows: [], what: '' });
   const options = useMemo<ChartOptions<any>>(() => ({
@@ -146,6 +151,7 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
     interaction: { mode: 'index', intersect: false },
     plugins: {
       legend: { display: false },
+      zoom: createDragZoomPlugins(() => zoom.onZoomComplete.current()),
       tooltip: { callbacks: {
         footer: (items: any[]) => { const v = perKwRef.current.rows[items[0]?.dataIndex ?? -1]; return v == null ? '' : `Solar per kW of panels: ${v.toFixed(2)} kWh (${perKwRef.current.what})`; },
         label: (it: any) => ` ${it.dataset.label}: ${it.parsed.y == null ? '–' : Number(it.parsed.y).toFixed(2)} ${it.dataset.yAxisID === 'soc' ? '%' : period === 'today' ? 'kW' : 'kWh'}` } },
@@ -186,7 +192,7 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   const prevWord = period === 'today' ? 'the day before' : 'the period before';
   const cmp = (c: number | null) => (c == null ? '' : ` · ${signed(c)} vs ${prevWord}`);
   const gridChange = signed(change(cur.bought, before?.bought ?? null));
-  const note = day?.note && period === 'today' ? day.note : null;
+  const note = estimate ?? (day?.note && period === 'today' ? day.note : null);
 
   return (
     <motion.div key="history" initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -260,7 +266,8 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
             </div>
           ) : (
             <div>
-              <ChartLegend items={legendFrom(chart.datasets.map((d: any) => ({ ...d, fill: false, backgroundColor: d.borderColor })))} />
+              <ChartLegend items={legendFrom(chart.datasets.map((d: any) => ({ ...d, fill: false, backgroundColor: d.borderColor })))} hidden={hidden} onToggle={toggle} />
+              <p style={{ ...muted, marginBottom: 8 }}>Click a name to hide or show it. Drag across the chart to zoom in.</p>
               <div style={{ height: 320 }}>
                 {period === 'today'
                   ? <CJLine ref={zoom.chartRef} data={chart as any} options={options} />

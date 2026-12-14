@@ -78,6 +78,7 @@ const LoadCard: React.FC<LoadCardProps> = (p) => {
   const [start, end] = windowRange(win, p.solarStartMs);
   const slots = useMemo(() => buildSlots([start, end], {
     actual: p.actual, invFc: p.invAccuracy?.timeseries ?? [], invFwd: p.invForward ?? [], gridFc: p.gridAccuracy?.timeseries ?? [],
+    ownMeterReplaced: p.gridAccuracy?.own_meter_replaced,
   }), [start, end, p.actual, p.invAccuracy, p.invForward, p.gridAccuracy]);
 
   const lines = useMemo<ActualLine[]>(() => {

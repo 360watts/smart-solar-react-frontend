@@ -32,6 +32,13 @@ describe('buildSlots', () => {
     expect(slots[1].gridMean).toBe(1.3);
     expect(slots[2].gridMean).toBeNull();
   });
+  it('B8 faulty own meter: the grid load comes from the grid series only, inside the span', () => {
+    const src = { ...empty, actual: [0, 1, 2, 3].map(i => ({ rawTs: S0 + i * SLOT_MS, inverter: 0.5, grid: 40 })), gridFc: [{ ts: iso(0), actual_kw: 9 }, { ts: iso(2), actual_kw: 1.5 }] };
+    const grid = (span: [string, string | null] | null) => buildSlots([S0, S0 + 4 * SLOT_MS], { ...src, ownMeterReplaced: span }).map(s => s.grid);
+    expect(grid([iso(1), null])).toEqual([40, null, 1.5, null]);
+    expect(grid([iso(1), iso(3)])).toEqual([40, null, 1.5, 40]);
+    expect(grid(null)).toEqual([40, 40, 40, 40]);
+  });
   it('B6 rows outside the window are ignored', () =>
     expect(buildSlots([S0, S0 + SLOT_MS], { ...empty, actual: [{ rawTs: S0 - DAY, inverter: 3 }] })[0].inv).toBeNull());
 });

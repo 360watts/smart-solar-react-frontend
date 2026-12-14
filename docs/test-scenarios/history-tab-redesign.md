@@ -32,6 +32,8 @@
 | U9 | Tab | Pick dates, From set 90 days back | change | weekly bars ("Week of …"), 13 of them; ≤ 60 days stays daily | unit | P1 | passing |
 | U10 | Tab | solar made ≠ home + battery + exported by > 5% | render | "Figures don't fully balance" note with the gap | unit | P2 | passing |
 | U12 | Tab | backend sends `panel_kw` | Today, 7 days, Table, hover | "Solar per kW" tile (so far / average of full days), table column (Today: once per half hour), tooltip line; no panel size: none of them | unit | P1 | passing |
+| U13 | Tab | Today or bar chart | click a legend name; drag across the chart | Today is plain unfilled lines, each at its own value; the series hides or shows and the axis rescales; drag zooms in, Reset Zoom or another period restores | unit | P1 | passing |
+| U14 | Tab | backend sends `estimate_note` | Today, 7 days | the note shows beside "Where energy went" | unit | P1 | passing |
 
 ## Live verification
 
@@ -42,4 +44,5 @@
 | L3 | switching periods, ‹ › | use | instant after the first load (5-min cache) | P1 | planned |
 | L4 | a site without a meter | look | inverter-only label everywhere | P1 | planned |
 | L5 | light and dark mode, 390 px wide | look | readable, the calendar fits, no sideways page scroll | P1 | planned |
+| L7 | coim_002 Today, "From grid" on and off, drag to zoom | look | solar and battery readable with grid hidden; zoom and reset work | P1 | planned |
 | L6 | coim_002 as an operator and as staff | open History | Solar per kW = solar made ÷ the site's panel kW | P1 | planned |

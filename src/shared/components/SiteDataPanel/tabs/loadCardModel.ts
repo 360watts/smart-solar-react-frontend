@@ -28,6 +28,8 @@ export interface SlotSources {
   invFc: any[];    // load-forecast-accuracy timeseries: lead-chosen past runs + next 24 h
   invFwd: any[];   // load-forecast rows: next 7 days
   gridFc: any[];   // load-forecast-accuracy?line=grid timeseries
+  /** [from, to) ISO, to null = still open: the site's own meter is faulty, so the grid load is gridFc's actual_kw, never the meter rows. */
+  ownMeterReplaced?: [string, string | null] | null;
 }
 
 export const num = (v: unknown): number | null =>
@@ -56,6 +58,9 @@ export function buildSlots([start, end]: [number, number], src: SlotSources): Lo
     s.inv = num(r.inverter); s.l1 = num(r.inverterL1); s.l2 = num(r.inverterL2); s.l3 = num(r.inverterL3);
     s.grid = num(r.grid); s.ev = num(r.ev);
   }
+  const [from, to] = src.ownMeterReplaced ?? [];
+  const replaced = (ms: number) => from != null && ms >= Date.parse(from) && (to == null || ms < Date.parse(to));
+  if (from != null) for (const s of by.values()) if (replaced(s.ms)) s.grid = null;
   // the 7-day forward rows first; the accuracy series then overrides with the lead-chosen runs
   for (const r of src.invFwd) {
     const s = by.get(snap(Date.parse(r.forecast_for)));
@@ -73,6 +78,7 @@ export function buildSlots([start, end]: [number, number], src: SlotSources): Lo
     if (!s) continue;
     s.gridP50 = num(r.predicted_kw); s.gridP10 = num(r.p10_kw); s.gridP90 = num(r.p90_kw); s.gridMean = num(r.mean_kw);
     s.gridMissReason = r.miss_reason?.text ?? null;
+    if (replaced(s.ms)) s.grid = num(r.actual_kw);
   }
   return Array.from(by.values());
 }

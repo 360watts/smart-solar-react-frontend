@@ -12,6 +12,7 @@ jest.mock('react-chartjs-2', () => ({
 jest.mock('../chartUtils', () => ({
   useChartZoomState: () => ({ chartRef: { current: null }, isZoomed: false, resetZoom: () => {}, onZoomComplete: { current: () => {} } }),
   ZoomResetButton: () => null,
+  createDragZoomPlugins: () => ({ zoom: { drag: { enabled: true } } }),
 }));
 const mockGetDay = jest.fn();
 const mockGetDaily = jest.fn();
@@ -161,6 +162,34 @@ describe('HistoryTab', () => {
     click('7 days');
     await waitFor(() => expect(screen.getAllByTestId('kpi')[0]).toHaveTextContent(/6\.00kWh\/kW a day6 full days/)); // 30 kWh / 5 kW, today left out
     expect(screen.getByText('Solar kWh per kW (day)')).toBeInTheDocument();
+  });
+
+  it('U13 legend names hide and show their series; drag zoom is on', async () => {
+    setup();
+    await screen.findByTestId('chart');
+    const ds = mockChart.props.data.datasets;
+    expect(ds.every((d: any) => d.fill === false)).toBe(true);
+    expect(new Set(ds.map((d: any) => d.stack)).size).toBe(ds.length); // unstacked: each line at its own value
+    const grid = () => mockChart.props.data.datasets.find((d: any) => d.label === 'From grid');
+    expect(grid().hidden).toBe(false);
+    click('From grid');
+    expect(grid().hidden).toBe(true);
+    expect(screen.getByRole('button', { name: 'From grid' })).toHaveAttribute('aria-pressed', 'false');
+    click('From grid');
+    expect(grid().hidden).toBe(false);
+    expect(mockChart.props.options.plugins.zoom.zoom.drag.enabled).toBe(true);
+  });
+
+  it('U14 says when the grid circuits are estimated, on any period', async () => {
+    const note = 'Grid circuits estimated from two meters since 11 Dec';
+    const [day, daily] = [mockGetDay, mockGetDaily].map(m => m.getMockImplementation()!);
+    mockGetDay.mockImplementation((...a: any[]) => day(...a).then((r: any) => ({ ...r, estimate_note: note })));
+    mockGetDaily.mockImplementation((...a: any[]) => daily(...a).then((r: any) => ({ ...r, estimate_note: note })));
+    setup();
+    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent(note));
+    click('7 days');
+    await screen.findByTestId('bars');
+    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent(note));
   });
 
   it('U10 balance note', async () => {
