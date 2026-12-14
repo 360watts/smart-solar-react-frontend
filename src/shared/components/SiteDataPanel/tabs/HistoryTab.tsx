@@ -4,7 +4,7 @@
  * docs/superpowers/specs/2026-11-19-history-tab-redesign-design.md (mockups A3 + C); scenarios
  * docs/test-scenarios/history-tab-redesign.md.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Bar as CJBar, Line as CJLine } from 'react-chartjs-2';
 import { BarController, Chart as ChartJS, LineController, type ChartOptions } from 'chart.js';
@@ -12,8 +12,9 @@ import { apiService, type HouseDay, type HouseholdDay, type SiteEvent } from '..
 import { useChartZoomState, ZoomResetButton } from '../chartUtils';
 import { ChartLegend, KpiRow, KpiTile, Seg, ink, inkMuted, legendFrom, segBtn, segWrap } from './cardParts';
 import { HistoryCalendar } from './HistoryCalendar';
+import { halfHourPerKw, SLOT_MS } from './solarCardModel';
 import {
-  addDays, balanceGap, buildFlags, change, customRange, dayStartMs, daysBetween, daysOf, fmtDay, istDay, periodRange, prevRange,
+  addDays, avgPerKw, balanceGap, buildFlags, change, customRange, dayStartMs, daysBetween, daysOf, fmtDay, istDay, periodRange, prevRange,
   sentence, slotsToFlows, totals, unbalanced, weeks, type Metric, type Period, type Totals,
 } from './historyModel';
 
@@ -42,6 +43,7 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   const [day, setDay] = useState<HouseholdDay | null>(null);
   const [prevDay, setPrevDay] = useState<HouseholdDay | null>(null);
   const [days, setDays] = useState<HouseDay[]>([]);
+  const [panelKw, setPanelKw] = useState<number | null>(null); // none saved for the site = no per-kW figures
   const [events, setEvents] = useState<SiteEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,12 +61,12 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
       apiService.getSiteEvents(siteId, back).then(r => { if (live) setEvents(r.events); }).catch(() => { if (live) setEvents([]); }),
     ];
     if (period === 'today') {
-      jobs.push(apiService.getHouseholdDay(siteId, range.end).then(r => { if (live) setDay(r); }));
+      jobs.push(apiService.getHouseholdDay(siteId, range.end).then(r => { if (live) { setDay(r); setPanelKw(r.panel_kw || null); } }));
       jobs.push(apiService.getHouseholdDay(siteId, prev.end).then(r => { if (live) setPrevDay(r); }));
     } else {
       // the route caps at 400 days: a long custom span skips the comparison
       const from = range.len * 2 <= MAX_DAYS ? prev.start : range.start;
-      jobs.push(apiService.getHouseholdDaily(siteId, from, range.end).then(r => { if (live) setDays(r.days); }));
+      jobs.push(apiService.getHouseholdDaily(siteId, from, range.end).then(r => { if (live) { setDays(r.days); setPanelKw(r.panel_kw || null); } }));
     }
     Promise.all(jobs)
       .catch(e => {
@@ -101,6 +103,12 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   const empty = cur.counted === 0;
   const weekly = period !== 'today' && range.len > 60;
 
+  // solar kWh per kW of panels: so far for one day, the average full day for a longer period
+  const avg = panelKw && period !== 'today' ? avgPerKw(inRange, panelKw, today) : null;
+  const prevAvg = panelKw && period !== 'today' ? avgPerKw(inPrev, panelKw, today).value : null;
+  const perKw = panelKw == null ? null : avg ? avg.value : cur.pv / panelKw;
+  const perKwBefore = panelKw == null ? null : period !== 'today' ? prevAvg : before && before.counted > 0 ? before.pv / panelKw : null;
+
   // ── chart ──
   const chart = useMemo(() => {
     if (period === 'today') {
@@ -132,12 +140,15 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period, day, days, detail, range.start, range.end, weekly]);
 
+  const perKwRef = useRef<{ rows: (number | null)[]; what: string }>({ rows: [], what: '' });
   const options = useMemo<ChartOptions<any>>(() => ({
     responsive: true, maintainAspectRatio: false, animation: false,
     interaction: { mode: 'index', intersect: false },
     plugins: {
       legend: { display: false },
-      tooltip: { callbacks: { label: (it: any) => ` ${it.dataset.label}: ${it.parsed.y == null ? '–' : Number(it.parsed.y).toFixed(2)} ${it.dataset.yAxisID === 'soc' ? '%' : period === 'today' ? 'kW' : 'kWh'}` } },
+      tooltip: { callbacks: {
+        footer: (items: any[]) => { const v = perKwRef.current.rows[items[0]?.dataIndex ?? -1]; return v == null ? '' : `Solar per kW of panels: ${v.toFixed(2)} kWh (${perKwRef.current.what})`; },
+        label: (it: any) => ` ${it.dataset.label}: ${it.parsed.y == null ? '–' : Number(it.parsed.y).toFixed(2)} ${it.dataset.yAxisID === 'soc' ? '%' : period === 'today' ? 'kW' : 'kWh'}` } },
     },
     scales: {
       x: { stacked: true, ticks: { color: inkMuted(isDark), maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
@@ -145,6 +156,22 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
       ...(period === 'today' ? { soc: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: inkMuted(isDark), callback: (v: any) => `${v}%` } } } : {}),
     },
   }), [isDark, period]);
+
+  // per chart label: each half hour (on its first 15-min slot's row and the next), each day or each week
+  const perKwRows = useMemo<(number | null)[]>(() => {
+    if (!panelKw) return [];
+    if (period === 'today') {
+      return halfHourPerKw((day?.slots ?? []).map(s => {
+        const ms = Date.parse(s.ts);
+        return { ms, actual: ms + SLOT_MS <= now ? s.pv_kw : null };
+      }), panelKw);
+    }
+    const rows = weekly ? weeks(inRange, range) : daysOf(range).map(d => inRange.find(x => x.date === d));
+    return rows.map(r => (r?.pv_kwh == null ? null : r.pv_kwh / panelKw));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelKw, period, day, days, range.start, range.end, weekly, Math.floor(now / SLOT_MS)]);
+  const perKwWhat = period === 'today' ? '30 min' : weekly ? 'week' : 'day';
+  perKwRef.current = { rows: perKwRows, what: perKwWhat };
 
   // ── render ──
   const card: React.CSSProperties = {
@@ -216,14 +243,19 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
           ) : view === 'table' ? (
             <div style={{ overflowX: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8125rem', minWidth: 520 }}>
-                <thead><tr>{[period === 'today' ? 'Time' : weekly ? 'Week' : 'Day', 'Solar made', 'Home', 'From solar', 'From battery', 'From grid'].map(h => (
+                <thead><tr>{[period === 'today' ? 'Time' : weekly ? 'Week' : 'Day', 'Solar made', 'Home', 'From solar', 'From battery', 'From grid', ...(panelKw ? [`Solar kWh per kW (${perKwWhat})`] : [])].map(h => (
                   <th key={h} style={{ textAlign: 'left', padding: 8, borderBottom: '2px solid var(--border)' }}>{h}</th>))}</tr></thead>
                 <tbody>{chart.labels.map((l: string, i: number) => (
                   <tr key={l + i}><td style={{ padding: 8 }}>{l}</td>
                     {[3, -1, 0, 1, 2].map(j => {
                       const v = j < 0 ? chart.datasets.slice(0, 3).reduce((t: number, d: any) => t + (d.data[i] ?? 0), 0) : chart.datasets[j].data[i];
                       return <td key={j} style={{ padding: 8, fontFamily: 'Fira Code, monospace' }}>{v == null ? '–' : Number(v).toFixed(2)}</td>;
-                    })}</tr>))}</tbody>
+                    })}
+                    {panelKw && (
+                      <td style={{ padding: 8, fontFamily: 'Fira Code, monospace' }}>
+                        {period === 'today' && Date.parse(day?.slots[i]?.ts ?? '') % (2 * SLOT_MS) ? '' : perKwRows[i]?.toFixed(2) ?? '–'}
+                      </td>
+                    )}</tr>))}</tbody>
               </table>
             </div>
           ) : (
@@ -312,6 +344,10 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
               </div>
             ))}
             <KpiRow>
+              {panelKw && (
+                <KpiTile isDark={isDark} tone="orange" label="Solar per kW" value={perKw?.toFixed(2) ?? '–'} unit={avg ? 'kWh/kW a day' : 'kWh/kW'}
+                  sub={[avg ? `${avg.n} full ${avg.n === 1 ? 'day' : 'days'}` : '', perKwBefore != null ? `${perKwBefore.toFixed(2)} ${prevWord}` : '', `${panelKw} kW of panels`].filter(Boolean).join(' · ')} />
+              )}
               <KpiTile isDark={isDark} tone="orange" label="Own power" value={cur.ownPct ?? '–'} unit={cur.ownPct != null ? '%' : undefined}
                 sub={before?.ownPct != null ? `${before.ownPct}% ${prevWord}` : undefined} />
               <KpiTile isDark={isDark} tone="blue" label="Bought from grid" value={k1(cur.bought)} unit="kWh"

@@ -1,4 +1,5 @@
 import {
+  avgPerKw,
   addDays, buildFlags, calendarCells, change, customRange, daysOf, periodRange, prevRange, sentence, slotsToFlows,
   totals, unbalanced, weeks,
 } from './historyModel';
@@ -95,5 +96,12 @@ describe('historyModel', () => {
     expect([w[0].date, w[0].home_kwh, w[12].home_kwh]).toEqual(['2026-08-22', 210, 180]); // 7 days, then the last 6
     expect(unbalanced(totals([day('a')]))).toBe(false);
     expect(unbalanced(totals([day('a', { pv_kwh: 40 })]))).toBe(true);
+  });
+
+  it('M11 average per kW counts full days only', () => {
+    const d = (date: string, pv_kwh: number, coverage: number) => ({ date, pv_kwh, coverage } as HouseDay);
+    const rows = [d('2026-11-16', 20, 1), d('2026-11-17', 30, 0.95), d('2026-11-18', 5, 0.6), d('2026-11-19', 8, 1)];
+    expect(avgPerKw(rows, 5, '2026-11-19')).toEqual({ value: 5, n: 2 });
+    expect(avgPerKw([rows[3]], 5, '2026-11-19')).toEqual({ value: null, n: 0 });
   });
 });

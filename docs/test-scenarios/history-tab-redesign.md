@@ -20,6 +20,7 @@
 | M8 | Model | 30-day range starting Wednesday | calendarCells | 2 blank cells first (Monday start); levels 0–4; grid metric inverted | unit | P1 | passing |
 | M9 | Model | custom Aug 22–Nov 19 (90 days), offset -1 | customRange, weeks | len 90, steps back 90 days; 13 weekly rows summing their days; balance check flags a >5% gap | unit | P1 | passing |
 | M10 | Model | 3 "Device Offline" incidents (2 devices, 1 open) + 1 info incident | buildFlags | one row per title: "Device Offline · 3 times", time span, devices, "1 still open"; info row grey; open groups first | unit | P0 | passing |
+| M11 | Model | full days, today, a 60%-coverage day | avgPerKw | average of the full days only; none = null | unit | P1 | passing |
 | U1 | Tab | Today data | render | chart first with a header line (own %, bought, exported), then Anything wrong?, then Where energy went with 4 tiles | unit | P0 | passing |
 | U2 | Tab | 7 days | click "7 days" | daily stacked bars; solar made as dots | unit | P0 | passing |
 | U3 | Tab | 30 days | click "30 days" | calendar, 30 day buttons; clicking one shows its panel | unit | P0 | passing |
@@ -30,6 +31,7 @@
 | U8 | Tab | Table view | click Table | table with the same rows | unit | P2 | passing |
 | U9 | Tab | Pick dates, From set 90 days back | change | weekly bars ("Week of …"), 13 of them; ≤ 60 days stays daily | unit | P1 | passing |
 | U10 | Tab | solar made ≠ home + battery + exported by > 5% | render | "Figures don't fully balance" note with the gap | unit | P2 | passing |
+| U12 | Tab | backend sends `panel_kw` | Today, 7 days, Table, hover | "Solar per kW" tile (so far / average of full days), table column (Today: once per half hour), tooltip line; no panel size: none of them | unit | P1 | passing |
 
 ## Live verification
 
@@ -40,3 +42,4 @@
 | L3 | switching periods, ‹ › | use | instant after the first load (5-min cache) | P1 | planned |
 | L4 | a site without a meter | look | inverter-only label everywhere | P1 | planned |
 | L5 | light and dark mode, 390 px wide | look | readable, the calendar fits, no sideways page scroll | P1 | planned |
+| L6 | coim_002 as an operator and as staff | open History | Solar per kW = solar made ÷ the site's panel kW | P1 | planned |

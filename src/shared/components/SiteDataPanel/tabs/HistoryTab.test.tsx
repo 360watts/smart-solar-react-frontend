@@ -144,6 +144,25 @@ describe('HistoryTab', () => {
     expect(f.querySelectorAll('li')).toHaveLength(5);
   });
 
+  it('U12 solar per kW of panels: tile, table column and tooltip', async () => {
+    const day = (_s: string, date: string) => Promise.resolve({
+      date, parts: ['inverter'], whole_home: true, note: null, panel_kw: 5, slots: [slot(`${date}T00:00:00Z`), slot(`${date}T00:15:00Z`)],
+    });
+    mockGetDay.mockImplementation(day);
+    const base = mockGetDaily.getMockImplementation()!;
+    mockGetDaily.mockImplementation((...a: any[]) => base(...a).then((r: any) => ({ ...r, panel_kw: 5 })));
+    setup();
+    await waitFor(() => expect(screen.getAllByTestId('kpi')).toHaveLength(5));
+    expect(screen.getAllByTestId('kpi')[0]).toHaveTextContent(/Solar per kW0\.40/);      // 4 kW x 0.5 h / 5 kW
+    expect(mockChart.props.options.plugins.tooltip.callbacks.footer([{ dataIndex: 0 }])).toBe('Solar per kW of panels: 0.40 kWh (30 min)');
+    click('Table');
+    expect(screen.getByText('Solar kWh per kW (30 min)')).toBeInTheDocument();
+    expect(screen.getAllByRole('row').slice(1).map(r => r.lastElementChild!.textContent)).toEqual(['0.40', '']); // once per half hour
+    click('7 days');
+    await waitFor(() => expect(screen.getAllByTestId('kpi')[0]).toHaveTextContent(/6\.00kWh\/kW a day6 full days/)); // 30 kWh / 5 kW, today left out
+    expect(screen.getByText('Solar kWh per kW (day)')).toBeInTheDocument();
+  });
+
   it('U10 balance note', async () => {
     mockGetDay.mockImplementation((_s: string, date: string) => Promise.resolve({
       date, parts: ['grid_board', 'inverter'], whole_home: true, note: null, slots: [{ ...slot(`${date}T00:00:00Z`), pv_kw: 6 }],

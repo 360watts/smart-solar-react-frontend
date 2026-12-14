@@ -68,6 +68,12 @@ export function slotsToFlows(slots: HouseSlot[], untilMs = Infinity): HouseFlows
   };
 }
 
+/** Mean kWh per kW of panels over finished days with at least 90% of their readings (a running or gappy day reads low). */
+export function avgPerKw(days: HouseDay[], panelKw: number, today: string): { value: number | null; n: number } {
+  const use = days.filter(d => d.date !== today && d.pv_kwh != null && (d.coverage == null || d.coverage >= 0.9));
+  return { n: use.length, value: use.length ? use.reduce((t, d) => t + n0(d.pv_kwh), 0) / use.length / panelKw : null };
+}
+
 export const change = (cur: number | null, prev: number | null) =>
   cur == null || prev == null || prev <= 0 ? null : Math.round(((cur - prev) / prev) * 100);
 

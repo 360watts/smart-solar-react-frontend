@@ -2591,14 +2591,15 @@ export interface HouseSlot {
   from_grid_kw: number | null; bought_kw: number | null; solar_to_battery_kw: number | null; exported_kw: number | null;
   inverter_kw: number | null; grid_board_kw: number | null; inv_out_kw: number | null; soc: number | null;
 }
-export interface HouseholdDay { date: string; parts: string[]; whole_home: boolean; note: string | null; reason?: string; slots: HouseSlot[] }
+// panel_kw: the site's panel size, for kWh per kW (missing from an older backend)
+export interface HouseholdDay { panel_kw?: number | null; date: string; parts: string[]; whole_home: boolean; note: string | null; reason?: string; slots: HouseSlot[] }
 export interface HouseDay {
   date: string; source: '5min' | 'daily_table'; whole_home: boolean; coverage: number | null;
   pv_kwh: number | null; home_kwh: number | null; from_solar_kwh: number | null; from_battery_kwh: number | null;
   from_grid_kwh: number | null; bought_kwh: number | null; solar_to_battery_kwh: number | null; exported_kwh: number | null;
   soc_min: number | null; soc_max: number | null;
 }
-export interface HouseholdDaily { start: string; end: string; parts: string[]; note: string | null; days: HouseDay[] }
+export interface HouseholdDaily { panel_kw?: number | null; start: string; end: string; parts: string[]; note: string | null; days: HouseDay[] }
 
 export interface MyOperation {
   at: string;
