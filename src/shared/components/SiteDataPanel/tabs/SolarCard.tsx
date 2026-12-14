@@ -341,14 +341,16 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
   if (view === 'table') {
     const f2 = (v: number | null) => (v == null ? '—' : v.toFixed(2));
     const range = (lo: number | null, hi: number | null, d = 2) => (lo != null && hi != null ? `${lo.toFixed(d)}–${hi.toFixed(d)}` : '—');
+    // 30-min value on the half hour's first 15-min row only, so the column adds up to the day
+    const half = perKwOn && !daily && panelKw ? halfHourPerKw(slots, panelKw) : null;
     table = daily
       ? <Table head={['Day', 'Actual kWh', ...(perKwOn ? ['kWh per kW'] : []), 'P50 kWh', 'Range kWh', 'Δ']} rows={days.map(d => [
         `${day(d.ms)}${d.partial ? ' (so far)' : d.future ? ' (forecast)' : ''}`, d.actual == null ? '—' : d.actual.toFixed(1), ...(perKwOn ? [f2(perKwOf(d))] : []), d.p50.toFixed(1),
         range(d.p10, d.p90, 1), !d.partial && !d.future && d.p50 > 0 ? signed(Math.round((((d.actual ?? 0) - d.p50) / d.p50) * 100)) : '—'])} />
-      : <Table head={isFuture ? ['Time', 'P50 kW', 'Range kW', 'Physics kW', 'GHI W/m²'] : ['Time', 'Actual kW', 'P50 kW', 'Range kW', 'Δ']}
-        rows={slots.map(s => (isFuture
+      : <Table head={isFuture ? ['Time', 'P50 kW', 'Range kW', 'Physics kW', 'GHI W/m²'] : ['Time', 'Actual kW', ...(half ? ['kWh per kW (30 min)'] : []), 'P50 kW', 'Range kW', 'Δ']}
+        rows={slots.map((s, i) => (isFuture
           ? [time(s.ms), f2(s.p50), range(s.p10, s.p90), f2(s.physics), s.ghi == null ? '—' : String(Math.round(s.ghi))]
-          : [time(s.ms), f2(s.actual), f2(s.p50), range(s.p10, s.p90), s.actual != null && s.p50 ? signed(Math.round(((s.actual - s.p50) / s.p50) * 100)) : '—']))} />;
+          : [time(s.ms), f2(s.actual), ...(half ? [s.ms % (2 * SLOT_MS) ? '' : f2(half[i])] : []), f2(s.p50), range(s.p10, s.p90), s.actual != null && s.p50 ? signed(Math.round(((s.actual - s.p50) / s.p50) * 100)) : '—']))} />;
   }
 
   const acNote = ts.some(r => r.actual_ac_kw != null) ? ' Actual is AC output, like the forecast.' : '';

@@ -90,6 +90,10 @@ describe('SolarCard', () => {
     const h = mockChart.props.data.datasets.find((x: any) => x.label === 'Per kW of panels (30 min)').data; // Day view
     expect(h.filter((v: any) => v != null)).toHaveLength(28);     // 06:00–13:00; the running half hour is left out
     expect(h.find((v: any) => v != null)).toBeCloseTo(0.18);      // 1.8 kW x 0.5 h / 5 kW
+    click('Table');
+    expect(screen.getByText('kWh per kW (30 min)')).toBeInTheDocument();
+    expect(screen.getAllByText('0.18')).toHaveLength(14);         // once per finished half hour, not per 15-min row
+    click('Chart');
     click('Daily');
     const d = mockChart.props.data.datasets.find((x: any) => x.label === 'Per kW of panels');
     expect(d.yAxisID).toBe('perKw');
