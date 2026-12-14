@@ -172,13 +172,14 @@ interface Props {
   siteId: string;
   autoRefresh?: boolean;
   inverterCapacityKw?: number | null;
+  panelKw?: number | null;
   initialTab?: TabId;
   hideTabs?: boolean;
   hideHeader?: boolean;
   visibleTabs?: TabId[];
 }
 
-const SiteDataPanel: React.FC<Props> = ({ siteId, autoRefresh = false, inverterCapacityKw, initialTab, hideTabs = false, hideHeader = false, visibleTabs }) => {
+const SiteDataPanel: React.FC<Props> = ({ siteId, autoRefresh = false, inverterCapacityKw, panelKw, initialTab, hideTabs = false, hideHeader = false, visibleTabs }) => {
   const { isDark } = useTheme();
   const isTouch = useIsMobile();
 
@@ -1013,6 +1014,7 @@ const SiteDataPanel: React.FC<Props> = ({ siteId, autoRefresh = false, inverterC
                 forecastAccuracy={forecastAccuracy}
                 weatherAccuracy={weatherAccuracy}
                 achievedPct={achievedPct}
+                panelKw={panelKw}
               />
             )}
 

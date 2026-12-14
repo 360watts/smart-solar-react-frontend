@@ -13,7 +13,7 @@ import { resolveCssVar } from '../../../lib/resolveCssVar';
 import { IST_TIMEZONE } from '../../../../app/constants';
 import { ChartLegend, KpiRow, KpiTile, Seg, groupLabel, groupRow, ink, inkMuted, legendFrom, segBtn, segWrap } from './cardParts';
 import {
-  bandOf, buildSlots, dailyTotals, eventLines, eventSpans, forecastDays, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, EVENT_COLOR, EVENT_GLYPH, SLOT_MS, type SolarWindow,
+  bandOf, buildSlots, dailyTotals, eventLines, eventSpans, forecastDays, halfHourPerKw, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, EVENT_COLOR, EVENT_GLYPH, SLOT_MS, type SolarWindow,
 } from './solarCardModel';
 
 const IST = IST_TIMEZONE;
@@ -21,6 +21,8 @@ const ACT = '#F07522';
 const FC_LIGHT = '#0F9F8F';
 const FC_DARK = '#2dd4bf'; // the light teal at 40% vanished on navy
 const GHI = '#eab308';
+const PER_KW_LIGHT = '#7c3aed';
+const PER_KW_DARK = '#a78bfa';
 
 // Shown in the dev logs so you can tell which build the browser is running.
 
@@ -28,6 +30,7 @@ export interface SolarCardProps {
   isDark: boolean;
   forecast: any[];   // solar forecast rows (p10_kw / p50_kw / p90_kw / ghi_input_wm2), today and the next days
   accuracy: any;     // forecast-accuracy response: timeseries of the last 7 days + next 24 h
+  panelKw?: number | null; // installed panel size (site capacity_kw); none = no per-kW line
   nowMs?: number;    // tests
 }
 
@@ -96,6 +99,12 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
   const openDay = (ms: number) => { setDayMs(ms); setWin('day'); zoom.resetZoom(); };
   const openDayRef = useRef(openDay); openDayRef.current = openDay;
 
+  // Daily: kWh generated per kW of panels, full days only (today is still filling up)
+  const panelKw = p.panelKw != null && p.panelKw > 0 ? p.panelKw : null;
+  const perKwOf = (d: (typeof days)[number]) => (panelKw == null || d.partial || d.future || d.actual == null ? null : d.actual / panelKw);
+  const perKwOn = panelKw != null && (daily || !isFuture);
+  const PER_KW = p.isDark ? PER_KW_DARK : PER_KW_LIGHT;
+
   // ── chart data ──
   const FC = p.isDark ? FC_DARK : FC_LIGHT;
   const chartData = useMemo(() => {
@@ -114,6 +123,7 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
           ] : []),
           { ...base, label: 'Forecast (P50)', data: days.map(d => d.p50), borderColor: FC, borderWidth: 2.2, borderDash: [6, 4], pointRadius: 4, pointStyle: 'circle', pointBackgroundColor: FC, segment: fade },
           { ...base, label: 'Actual', order: -1, data: days.map(d => (d.partial || d.future ? null : d.actual)), borderColor: ACT, backgroundColor: ACT, borderWidth: 2.6, pointRadius: 5, pointStyle: 'circle' },
+          ...(perKwOn ? [{ ...base, label: 'Per kW of panels', yAxisID: 'perKw', data: days.map(perKwOf), borderColor: PER_KW, backgroundColor: PER_KW, borderWidth: 1.8, pointRadius: 3, pointStyle: 'circle' }] : []),
           // legend entry only: the plugin draws this line through today's moving dot (a category scale can't take fractional x)
           { ...base, label: 'Today, so far', order: -1, data: days.map(() => null), borderColor: ACT, borderWidth: 2.4, borderDash: [3, 4], pointRadius: 0, pointHoverRadius: 0, pointBackgroundColor: '#fff', pointStyle: 'circle' },
         ],
@@ -129,11 +139,12 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
         ] : []),
         { ...base, label: 'Forecast (P50)', data: slots.map(s => s.p50), borderColor: FC, borderWidth: 2.2, borderDash: [6, 4], segment: fade },
         ...(!isFuture ? [{ ...base, label: 'Actual', order: -1, data: slots.map(s => s.actual), borderColor: ACT, borderWidth: 2.6 }] : []),
+        ...(perKwOn && panelKw ? [{ ...base, label: 'Per kW of panels (30 min)', yAxisID: 'perKw', stepped: 'middle', data: halfHourPerKw(slots, panelKw), borderColor: PER_KW, borderWidth: 1.8 }] : []),
         ...(ghiOn ? [{ ...base, label: 'Sunlight (GHI)', yAxisID: 'ghi', data: slots.map(s => s.ghi), borderColor: GHI, borderWidth: 1.3 }] : []),
       ],
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [daily, days, todayIdx, slots, isFuture, ghiOn, p.isDark]);
+  }, [daily, days, todayIdx, slots, isFuture, ghiOn, perKwOn, panelKw, p.isDark]);
 
   const nowText = daily ? 'Today' : `Now ${time(now)}`;
   const overlay = useMemo<Plugin<'line'>>(() => ({
@@ -229,6 +240,11 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
             const y = it.parsed.y ?? 0;
             const u = daily ? 'kWh' : 'kW';
             if (lab === 'Sunlight (GHI)') return ` GHI: ${Math.round(y)} W/m²`;
+            if (lab === 'Per kW of panels') return ` Per kW: ${y.toFixed(2)} kWh/kW`;
+            if (lab.startsWith('Per kW')) {   // 30-min steps
+              const ms = slotsRef.current[it.dataIndex]?.ms ?? 0, from = ms - (ms % (2 * SLOT_MS));
+              return ` Per kW: ${y.toFixed(2)} kWh/kW (${time(from)}–${time(from + 2 * SLOT_MS)})`;
+            }
             if (lab.startsWith('Likely')) {
               const lo = (it.chart.data.datasets.find(d => d.label === '_p10')?.data[it.dataIndex] as number | null) ?? null;
               return ` Likely: ${lo == null ? '–' : lo.toFixed(daily ? 1 : 2)}–${y.toFixed(daily ? 1 : 2)} ${u}`;
@@ -260,9 +276,11 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
         grid: { display: true, color: p.isDark ? 'rgba(148,163,184,0.09)' : 'rgba(15,23,42,0.06)' }, border: { display: false },
       },
       ...(ghiOn ? { ghi: { type: 'linear', position: 'right', beginAtZero: true, title: { display: true, text: 'W/m²', color: GHI }, ticks: { color: GHI, font: { size: 11 } }, grid: { drawOnChartArea: false } } } : {}),
+      // Fixed scales suit any site (a clear day is 4–6 kWh/kW, full output is 0.5 per half hour). Auto-scaled, this line would sit on top of Actual: it is the same shape
+      ...(perKwOn ? { perKw: { type: 'linear', position: 'right', min: 0, suggestedMax: daily ? 8 : 0.8, title: { display: true, text: daily ? 'kWh per kW' : 'kWh per kW, each 30 min', color: PER_KW, font: { family: 'Rubik, sans-serif', size: 12, weight: 700 } }, ticks: { color: PER_KW, font: { family: 'Fira Code, monospace', size: 11 }, padding: 12 }, grid: { drawOnChartArea: false }, border: { display: false } } } : {}),
     } as any,
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [p.isDark, daily, ghiOn, hasSpans]);
+  }), [p.isDark, daily, ghiOn, perKwOn, hasSpans]);
 
   // ── KPI tiles ──
   const rangeSub = (lo: number | null, hi: number | null, fallback: string) => (lo != null && hi != null ? `Likely ${k1(lo)}–${k1(hi)} kWh` : fallback);
@@ -324,8 +342,8 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
     const f2 = (v: number | null) => (v == null ? '—' : v.toFixed(2));
     const range = (lo: number | null, hi: number | null, d = 2) => (lo != null && hi != null ? `${lo.toFixed(d)}–${hi.toFixed(d)}` : '—');
     table = daily
-      ? <Table head={['Day', 'Actual kWh', 'P50 kWh', 'Range kWh', 'Δ']} rows={days.map(d => [
-        `${day(d.ms)}${d.partial ? ' (so far)' : d.future ? ' (forecast)' : ''}`, d.actual == null ? '—' : d.actual.toFixed(1), d.p50.toFixed(1),
+      ? <Table head={['Day', 'Actual kWh', ...(perKwOn ? ['kWh per kW'] : []), 'P50 kWh', 'Range kWh', 'Δ']} rows={days.map(d => [
+        `${day(d.ms)}${d.partial ? ' (so far)' : d.future ? ' (forecast)' : ''}`, d.actual == null ? '—' : d.actual.toFixed(1), ...(perKwOn ? [f2(perKwOf(d))] : []), d.p50.toFixed(1),
         range(d.p10, d.p90, 1), !d.partial && !d.future && d.p50 > 0 ? signed(Math.round((((d.actual ?? 0) - d.p50) / d.p50) * 100)) : '—'])} />
       : <Table head={isFuture ? ['Time', 'P50 kW', 'Range kW', 'Physics kW', 'GHI W/m²'] : ['Time', 'Actual kW', 'P50 kW', 'Range kW', 'Δ']}
         rows={slots.map(s => (isFuture
@@ -335,10 +353,10 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
 
   const acNote = ts.some(r => r.actual_ac_kw != null) ? ' Actual is AC output, like the forecast.' : '';
   const hintBase = daily
-    ? 'Full days count only measured slots. Click a day for 15-min detail.'
+    ? `Full days count only measured slots. ${panelKw != null ? `Per kW divides the day by ${panelKw} kW of panels. ` : ''}Click a day for 15-min detail.`
     : isFuture ? 'Forecast only. Hover a slot for the physics estimate.'
       : `${isToday ? 'The forecast before now is faded: it shows what was predicted. ' : ''}Hover a slot for the physics estimate. Drag across the chart to zoom.`;
-  const hint = hintBase + (isFuture ? '' : acNote);
+  const hint = hintBase + (!daily && perKwOn ? ` Per kW is each half hour's kWh divided by ${panelKw} kW of panels.` : '') + (isFuture ? '' : acNote);
 
   return (
     <div style={{

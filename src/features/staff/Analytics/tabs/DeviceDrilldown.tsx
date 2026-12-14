@@ -17,6 +17,7 @@ interface Detail extends DeviceRow {
   free_heap_median?: number | null;
   heartbeat_series?: { hour: string; count: number; rssi: number | null; free_heap_min: number | null }[];
   interval_hist?: { le: number | null; count: number }[];
+  interval_span?: { from: string; to: string; rows: number } | null;
   power_series?: { t: string; w: number | null }[];
   why_stopped?: Why | null;
   drops?: Drops;
@@ -26,6 +27,13 @@ interface Detail extends DeviceRow {
 }
 
 const hourLabel = (iso: string) => `${fmtDateIst(iso)} ${fmtTimeIst(iso)}`;
+/** "2,000 readings, 10 Dec 14:02 – 14:10 IST (8 min)": what the interval figures actually cover. */
+type Span = { from: string; to: string; rows: number };
+export function spanLength(s: Span): string {
+  const sec = Math.round((new Date(s.to).getTime() - new Date(s.from).getTime()) / 1000);
+  return sec < 120 ? `${sec} s` : fmtMinutes(Math.round(sec / 60));
+}
+export const spanText = (s: Span) => `${s.rows.toLocaleString()} readings, ${fmtStamp(s.from)} – ${fmtStamp(s.to)} IST (${spanLength(s)})`;
 
 export default function DeviceDrilldown({ kind, deviceId, range, site }: {
   kind: 'device' | 'plug'; deviceId: number; range: Range; site: AnalyticsSite | null;
@@ -95,7 +103,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, site }: {
           <StatTile label="Coverage" value={fmtPct(d.coverage_pct)} accent={toneColors(tokens, coverageTone(d.coverage_pct)).fg}
                     sub={d.basis_note ?? `${d.samples_per_bucket} samples / 5 min`} />
           <StatTile label="Longest gap" value={fmtMinutes(d.longest_gap_min)} accent={d.longest_gap_min >= 30 ? tokens.warning : undefined} />
-          <StatTile label="Interval" value={d.interval_s == null ? '—' : `${d.interval_s} s`} sub="median, newest 2,000 rows" />
+          <StatTile label="Interval" value={d.interval_s == null ? '—' : `${d.interval_s} s`} sub={d.interval_span ? `median of the last ${spanLength(d.interval_span)} of data` : undefined} />
           <StatTile label="Stored lag" value={d.lag_s == null ? '—' : `${d.lag_s} s`} sub="received − device time"
                     accent={(d.lag_s ?? 0) > 60 ? tokens.warning : undefined} />
         </StatRow>
@@ -125,8 +133,8 @@ export default function DeviceDrilldown({ kind, deviceId, range, site }: {
       </SectionCard>
 
       {d.kind !== 'plug' && hbChart && (
-        <SectionCard title="Link and memory" subtitle="Hourly heartbeat RSSI and count, and free heap where the firmware sends it">
-          {!d.heartbeat_series?.length ? <Notice>No heartbeats in this window.</Notice> : (
+        <SectionCard title="Link and memory" subtitle={`${fmtStamp(startIso)} – ${fmtStamp(endIso)} IST, one point per hour: heartbeat signal (RSSI) and count, and free heap where the firmware sends it. Count 0 = no heartbeat that hour`}>
+          {!d.heartbeat_series?.some(h => h.count) ? <Notice>No heartbeats in this window.</Notice> : (
             <div style={{ height: 240 }}>
               <Line data={hbChart} options={{
                 responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
@@ -141,7 +149,7 @@ export default function DeviceDrilldown({ kind, deviceId, range, site }: {
       )}
 
       {d.interval_hist && (
-      <SectionCard title="Sample intervals" subtitle="Gaps between consecutive readings (newest 2,000 rows); 'same second' = several readings stamped with the same second">
+      <SectionCard title="Sample intervals" subtitle={`Gaps between consecutive readings, from the newest ${d.interval_span ? spanText(d.interval_span) : '2,000 readings'}; not the whole window for a fast device. 'same second' = several readings stamped with the same second`}>
         {d.interval_hist.length === 0 ? <Notice>No readings in this window.</Notice> : (
           <div style={{ height: 200 }}>
             <Bar data={{

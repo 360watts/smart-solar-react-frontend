@@ -29,8 +29,11 @@ Data: `forecast-accuracy` `timeseries` (15-min `slot_ts`, `actual_kw`, `predicte
 | U7 | Card | Table view | click Table | Today: slot table with actual / P50 / Δ; Last 7 days: daily table; Next days: forecast table | unit | P2 | passing |
 | U8 | Card | Last 7 days | click | a dotted link joins yesterday's actual to today's forecast dot; its tooltip line is hidden; the dot is drawn on it by the plugin | unit | P1 | passing |
 | U9 | Card | Today / one day, backend sends `daily_range` | render | the Expected tile's "Likely" range is the day's forecast total x lo..hi (same as the Daily chart); without a band it stays the summed slot range; the chart's per-slot band is unchanged | unit | P1 | passing |
+| U10 | Card | Daily window, site has a panel size | click Daily | "Per kW of panels" line = the day's actual kWh / panel kW on a right axis (kWh per kW), full days only; the table gets a column; no panel size: no line, axis or column | unit | P1 | passing |
+| U11 | Card | Day window, site has a panel size | render | stepped "Per kW of panels (30 min)" line = each half hour's kWh / panel kW on the right axis; a half hour with an unmeasured or running slot is left out; not on forecast-only days | unit | P1 | passing |
 | L1 | Live | coim_002, mid-day | open Forecast tab | tiles readable, actual stops at now, P50 runs to sunset, band shaded | live | P0 | planned |
 | L2 | Live | | switch windows | instant, no spinner, no network call | live | P1 | planned |
 | L3 | Live | dark mode | view | tiles and legend readable | live | P2 | planned |
 | L4 | Live | Daily window | view through the day | today's hollow dot is at its true value: near the bottom just after midnight, about halfway across at noon IST at the kWh generated so far (below the dotted link until late), and on the forecast dot at the end of the day; label "x kWh"; hover shows "So far" | live | P1 | planned |
 | L5 | Live | after the backend deploy | open the Solar card | the tiles' Accuracy for the last full days is about 3 points lower than before (AC, not DC, against the forecast); `forecast-accuracy` rows carry `actual_ac_kw` ≈ 0.97 × `actual_kw` | live | P0 | planned |
+| L6 | Live | coim_002, Daily window | view in light and dark | the per-kW line is readable and separate from Actual; a day's value = its kWh / the site's panel kW | live | P1 | planned |

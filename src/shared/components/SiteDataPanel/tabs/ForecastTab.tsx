@@ -794,6 +794,7 @@ interface ForecastTabProps {
   forecastAccuracy: any;
   weatherAccuracy: any;
   achievedPct: number | null | undefined;
+  panelKw?: number | null;
 }
 
 // ── ForecastTab ───────────────────────────────────────────────────────────────
@@ -801,7 +802,7 @@ interface ForecastTabProps {
 const tabTransition = { type: 'spring' as const, stiffness: 300, damping: 30 };
 
 const ForecastTab: React.FC<ForecastTabProps> = ({
-  forecast, isDark, forecastSubTab, setForecastSubTab, forecastAccuracy,
+  forecast, isDark, forecastSubTab, setForecastSubTab, forecastAccuracy, panelKw,
 }) => {
   return (
     <motion.div
@@ -845,7 +846,7 @@ const ForecastTab: React.FC<ForecastTabProps> = ({
         <SatelliteKtTab accuracy={forecastAccuracy} isDark={isDark} />
       </div>
       <div style={{ display: forecastSubTab === 'chart' ? 'block' : 'none' }}>
-        <SolarCard isDark={isDark} forecast={forecast} accuracy={forecastAccuracy} />
+        <SolarCard isDark={isDark} forecast={forecast} accuracy={forecastAccuracy} panelKw={panelKw} />
       </div>
     </motion.div>
   );

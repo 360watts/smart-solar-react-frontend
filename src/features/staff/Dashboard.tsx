@@ -460,6 +460,7 @@ const Dashboard: React.FC = () => {
             siteId={selectedSiteId}
             autoRefresh
             inverterCapacityKw={selectedSite?.inverter_capacity_kw}
+            panelKw={selectedSite?.capacity_kw}
           />
         )}
       </div>

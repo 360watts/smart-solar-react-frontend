@@ -103,6 +103,16 @@ export function todayKpis(slots: SolarSlot[]): TodayKpis {
   };
 }
 
+/** kWh per kW of panels in each half hour, repeated on both of its 15-min slots. Null until both slots are measured. */
+export function halfHourPerKw(slots: { ms: number; actual: number | null }[], panelKw: number): (number | null)[] {
+  const at = new Map(slots.map(s => [s.ms, s.actual]));
+  return slots.map(s => {
+    const start = s.ms - (s.ms % (2 * SLOT_MS));   // IST is UTC+5:30, so UTC half hours are IST half hours
+    const a = at.get(start), b = at.get(start + SLOT_MS);
+    return a == null || b == null ? null : ((a + b) * 0.25) / panelKw;
+  });
+}
+
 /** Daily error-ratio band from the backend (`forecast-accuracy` `daily_range`): a day's range is its P50 × lo / hi. */
 export type DailyBand = { lo: number; hi: number } | null | undefined;
 export const bandOf = (b: DailyBand) => (b && Number.isFinite(b.lo) && Number.isFinite(b.hi) && b.lo > 0 && b.hi >= b.lo ? b : null);

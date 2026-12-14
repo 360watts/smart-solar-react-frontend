@@ -85,6 +85,26 @@ describe('SolarCard', () => {
     expect(screen.getByText('Likely 19.2–28.8 kWh')).toBeInTheDocument();   // 24.0 x 0.8 .. x 1.2
   });
 
+  it('U10 daily, U11 day: kWh per kW of panels on its own axis, full days only; no panel size, no line', () => {
+    const { unmount } = render(<SolarCard isDark={false} forecast={forecast} accuracy={{ timeseries: ts }} panelKw={5} nowMs={NOW} />);
+    const h = mockChart.props.data.datasets.find((x: any) => x.label === 'Per kW of panels (30 min)').data; // Day view
+    expect(h.filter((v: any) => v != null)).toHaveLength(28);     // 06:00–13:00; the running half hour is left out
+    expect(h.find((v: any) => v != null)).toBeCloseTo(0.18);      // 1.8 kW x 0.5 h / 5 kW
+    click('Daily');
+    const d = mockChart.props.data.datasets.find((x: any) => x.label === 'Per kW of panels');
+    expect(d.yAxisID).toBe('perKw');
+    expect(d.data[0]).toBeCloseTo(4.32);                          // 21.6 kWh / 5 kW
+    expect(d.data.slice(6)).toEqual([null, null]);                // today and tomorrow
+    expect(mockChart.props.options.scales.perKw.position).toBe('right');
+    click('Table');
+    expect(screen.getAllByText('4.32')).toHaveLength(6);
+    unmount(); localStorage.clear();
+    setup();
+    click('Daily');
+    expect(labels()).not.toContain('Per kW of panels');
+    expect(mockChart.props.options.scales.perKw).toBeUndefined();
+  });
+
   it('U3 clicking a forecast day opens it, forecast only, and Back to today returns', () => {
     setup();
     click('Daily');
