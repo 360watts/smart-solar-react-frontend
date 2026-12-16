@@ -3,7 +3,7 @@ import React from 'react'; // eslint-disable-line @typescript-eslint/no-unused-v
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import HistoryTab from './HistoryTab';
 
-// scenarios: docs/test-scenarios/history-tab-redesign.md (U1-U10)
+// scenarios: docs/test-scenarios/history-tab-redesign.md (U1-U16)
 const mockChart: { props: any } = { props: null };
 jest.mock('react-chartjs-2', () => ({
   Line: (p: any) => { mockChart.props = p; return <div data-testid="chart" />; },
@@ -55,15 +55,17 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 const TILE = /^\w{3}, \d+ \w{3}:/;
 
 describe('HistoryTab', () => {
-  it('U1 Today: chart first, header summary, flags, then where energy went', async () => {
+  it('U1 Today: alerts on the toolbar, the answer first, then the chart and the comparison', async () => {
     setup();
     await screen.findByTestId('chart');
-    await waitFor(() => expect(screen.getByTestId('history-chart')).toHaveTextContent(/60% own power/));
-    const [c, f, w] = ['history-chart', 'history-flags', 'history-where'].map(id => screen.getByTestId(id));
-    expect(c.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(f.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getAllByTestId('kpi')).toHaveLength(4);
+    // Nov 19 is today: the running day says "has run"; 2 slots: (2 + 0.4) / 4 kW
+    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent('The home has run 60% on its own power today'));
+    const [f, w, c, t] = ['history-flags', 'history-where', 'history-chart', 'history-compare'].map(id => screen.getByTestId(id));
+    for (const [a, b] of [[f, w], [w, c], [c, t]]) expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(f).toHaveTextContent('All clear · 3 checks');
+    expect(screen.getByTestId('history-flow')).toHaveTextContent('Solar made2.0 kWh');
+    expect(t).toHaveTextContent('Own power60%60%');
+    expect(screen.queryByTestId('kpi')).toBeNull();
   });
 
   it('U2 7 days: stacked daily bars', async () => {
@@ -87,7 +89,9 @@ describe('HistoryTab', () => {
     setup();
     click('30 days');
     await screen.findAllByRole('button', { name: TILE });
-    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent('Whole home on 19 of 30 days'));
+    // Oct 21 - Nov 18 are finished (today left out); whole home from Nov 1; each figure is the average day
+    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent('Average day from the 18 of 29 finished days with whole-home readings'));
+    expect(screen.getByTestId('history-compare')).toHaveTextContent('Home used30.0');
   });
 
   it('U5 site without a meter', async () => {
@@ -95,7 +99,8 @@ describe('HistoryTab', () => {
     setup();
     await screen.findByTestId('chart');
     await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent('Inverter circuits only'));
-    expect(screen.getAllByTestId('kpi')).toHaveLength(4);
+    expect(screen.getByTestId('history-where')).toHaveTextContent('The inverter circuits have run 60% on their own power today');
+    expect(screen.getByTestId('history-compare')).toBeInTheDocument();
   });
 
   it('U6 stepping back', async () => {
@@ -119,7 +124,8 @@ describe('HistoryTab', () => {
     setup();
     await screen.findByTestId('chart');
     click('Table');
-    expect(screen.getByRole('table')).toBeInTheDocument();
+    const rows = [...screen.getByTestId('history-chart').querySelectorAll('tbody tr')].map(r => [...r.children].map(c => c.textContent));
+    expect(rows[0].slice(1, 6)).toEqual(['4.00', '4.00', '2.00', '0.40', '1.60']); // solar made, home, from solar / battery / grid
   });
 
   it('U9 pick dates over 60 days gives weekly bars', async () => {
@@ -139,10 +145,13 @@ describe('HistoryTab', () => {
     setup();
     const f = await screen.findByTestId('history-flags');
     await waitFor(() => expect(f).toHaveTextContent('5 issues · 5 open'));
-    expect(f.querySelectorAll('li')).toHaveLength(3);
-    expect(f.querySelector('li')).toHaveTextContent('Device Offline×4open');
+    expect(screen.queryByTestId('history-flag-list')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /5 issues/ }));
+    const list = screen.getByTestId('history-flag-list');
+    expect(list.querySelectorAll('li')).toHaveLength(3);
+    expect(list.querySelector('li')).toHaveTextContent('Device Offline×4open');
     click('Show all 5');
-    expect(f.querySelectorAll('li')).toHaveLength(5);
+    expect(list.querySelectorAll('li')).toHaveLength(5);
   });
 
   it('U12 solar per kW of panels: tile, table column and tooltip', async () => {
@@ -153,14 +162,14 @@ describe('HistoryTab', () => {
     const base = mockGetDaily.getMockImplementation()!;
     mockGetDaily.mockImplementation((...a: any[]) => base(...a).then((r: any) => ({ ...r, panel_kw: 5 })));
     setup();
-    await waitFor(() => expect(screen.getAllByTestId('kpi')).toHaveLength(5));
-    expect(screen.getAllByTestId('kpi')[0]).toHaveTextContent(/Solar per kW0\.40/);      // 4 kW x 0.5 h / 5 kW
+    await waitFor(() => expect(screen.getByTestId('history-compare')).toHaveTextContent('Solar per kW of panels0.40')); // 4 kW x 0.5 h / 5 kW
     expect(mockChart.props.options.plugins.tooltip.callbacks.footer([{ dataIndex: 0 }])).toBe('Solar per kW of panels: 0.40 kWh (30 min)');
     click('Table');
     expect(screen.getByText('Solar kWh per kW (30 min)')).toBeInTheDocument();
-    expect(screen.getAllByRole('row').slice(1).map(r => r.lastElementChild!.textContent)).toEqual(['0.40', '']); // once per half hour
+    const half = screen.getByText('Solar kWh per kW (30 min)').closest('table')!;
+    expect([...half.querySelectorAll('tbody tr')].map(r => r.lastElementChild!.textContent)).toEqual(['0.40', '']); // once per half hour
     click('7 days');
-    await waitFor(() => expect(screen.getAllByTestId('kpi')[0]).toHaveTextContent(/6\.00kWh\/kW a day6 full days/)); // 30 kWh / 5 kW, today left out
+    await waitFor(() => expect(screen.getByTestId('history-compare')).toHaveTextContent('Solar per kW of panels6.00')); // 30 kWh / 5 kW a full day
     expect(screen.getByText('Solar kWh per kW (day)')).toBeInTheDocument();
   });
 
@@ -190,6 +199,18 @@ describe('HistoryTab', () => {
     click('7 days');
     await screen.findByTestId('bars');
     await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent(note));
+  });
+
+  it('U15 Today: three panels on one time axis, solar made and home used on top', async () => {
+    setup();
+    await screen.findByTestId('chart');
+    const { scales } = mockChart.props.options;
+    expect([scales.y.stack, scales.src.stack, scales.soc.stack]).toEqual(['panels', 'panels', 'panels']);
+    expect(scales.y.weight).toBeGreaterThan(scales.src.weight);
+    expect(scales.src.weight).toBeGreaterThan(scales.soc.weight);
+    const axis = (l: string) => mockChart.props.data.datasets.find((d: any) => d.label === l).yAxisID;
+    expect(['Solar made', 'Home used', 'From solar', 'From grid', 'Battery %'].map(axis)).toEqual(['y', 'y', 'src', 'src', 'soc']);
+    expect(scales.y.max).toBe(scales.src.max);
   });
 
   it('U10 balance note', async () => {

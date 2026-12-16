@@ -13,7 +13,7 @@ import { resolveCssVar } from '../../../lib/resolveCssVar';
 import { IST_TIMEZONE } from '../../../../app/constants';
 import { ChartLegend, KpiRow, KpiTile, Seg, groupLabel, groupRow, ink, inkMuted, legendFrom, segBtn, segWrap } from './cardParts';
 import {
-  bandOf, buildSlots, dailyTotals, eventLines, eventSpans, forecastDays, halfHourPerKw, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, EVENT_COLOR, EVENT_GLYPH, SLOT_MS, type SolarWindow,
+  bandOf, buildSlots, dailyTotals, eventLines, eventSpans, forecastDays, halfHourPerKw, istMidnight, todayDot, todayKpis, trimNight, withLead, DAY_MS, EVENT_COLOR, EVENT_GLYPH, SLOT_MS, type SolarLead, type SolarWindow,
 } from './solarCardModel';
 
 const IST = IST_TIMEZONE;
@@ -63,14 +63,19 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
   const [view, setView] = usePersistedState<'chart' | 'table'>('360w.solar.view', 'chart', ['chart', 'table']);
   const [ghi, setGhi] = usePersistedState<boolean>('360w.solar.ghi', false);
   const zoom = useChartZoomState();
-  const ts: any[] = p.accuracy?.timeseries ?? [];
+  const [leadPick, setLead] = usePersistedState<SolarLead>('360w.solar.lead', 'auto', ['auto', 'latest', 'day']);
+  const rawTs: any[] = p.accuracy?.timeseries ?? [];
+  // the switch shows only once the backend sends the day-ahead columns (an older backend keeps Latest)
+  const hasDa = rawTs.some(r => r.da_p50_kw != null);
+  const lead: SolarLead = hasDa ? leadPick : 'latest';
+  const { ts, forecast: fc } = useMemo(() => withLead(rawTs, p.forecast, lead, now), [rawTs, p.forecast, lead, now]);
   const isToday = dayMs === today0;
   const isFuture = dayMs > today0;
 
   // every window reads data already loaded: switching never refetches
-  const slots = useMemo(() => trimNight(buildSlots(dayMs, dayMs + DAY_MS, ts, p.forecast, now)),
+  const slots = useMemo(() => trimNight(buildSlots(dayMs, dayMs + DAY_MS, ts, fc, now)),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [ts, p.forecast, dayMs, Math.floor(now / SLOT_MS)]);
+  [ts, fc, dayMs, Math.floor(now / SLOT_MS)]);
   // why solar dipped (staff): markers + shading on the 15-min day view, docs/test-scenarios/solar-dip-reasons.md
   const spans = useMemo(() => (win === 'day' ? eventSpans(p.accuracy?.solar_events, slots, now) : []),
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -332,8 +337,11 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
     const m = (p.forecast ?? []).reduce((x: string, r: any) => (r.generated_at && r.generated_at > x ? r.generated_at : x), '');
     return m ? new Date(m) : null;
   }, [p.forecast]);
+  const made = genAt?.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: IST });
   const sub = [
-    genAt ? `Forecast made ${genAt.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: IST })}` : null,
+    lead === 'day' ? 'Day-ahead forecast (made before midnight)'
+      : lead === 'auto' ? `Day-ahead up to now${made ? `, then the forecast made ${made}` : ', then the newest forecast'}`
+        : made ? `Forecast made ${made}` : null,
     daily ? 'daily totals · last 7 days and the next days' : `${isToday ? 'today' : day(dayMs)} · 15-min slots`,
   ].filter(Boolean).join(' · ');
 
@@ -380,6 +388,13 @@ const SolarCard: React.FC<SolarCardProps> = (p) => {
           {!daily && !isToday && (
             <div style={segWrap(p.isDark)}>
               <button type="button" onClick={() => openDay(today0)} style={segBtn(false, true, p.isDark)}>Back to today</button>
+            </div>
+          )}
+          {hasDa && (
+            <div style={groupRow}>
+              <span style={groupLabel}>Forecast</span>
+              <Seg<SolarLead> label="Forecast" value={lead} isDark={p.isDark} onChange={setLead}
+                options={[['auto', 'Auto', 'Day-ahead up to now, the newest run ahead'], ['latest', 'Latest', 'The newest run for each slot'], ['day', 'Day-ahead', 'The forecast made before midnight']]} />
             </div>
           )}
           <Seg<'chart' | 'table'> label="View" value={view} isDark={p.isDark} onChange={setView} options={[['chart', 'Chart'], ['table', 'Table']]} />

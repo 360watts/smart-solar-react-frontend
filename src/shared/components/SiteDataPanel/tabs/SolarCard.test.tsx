@@ -161,6 +161,44 @@ describe('SolarCard', () => {
 });
 
 // solar dip reasons (docs/test-scenarios/solar-dip-reasons.md Z6)
+describe('SolarCard forecast switch', () => {
+  beforeEach(() => { mockChart.props = null; localStorage.clear(); });
+  const withDa = ts.map(r => ({ ...r, da_p50_kw: 2.5, da_p10_kw: 1.5, da_p90_kw: 3.5 }));
+
+  it('U12 Day-ahead drives the chart, tiles and Daily; persists; hidden without da columns', () => {
+    const old = setup();
+    expect(screen.queryByRole('group', { name: 'Forecast' })).toBeNull();   // older backend: no switch
+    old.unmount();
+    setup({ timeseries: withDa });
+    click('Day-ahead');
+    expect(screen.getByText(/Day-ahead forecast \(made before midnight\)/)).toBeInTheDocument();
+    expect(screen.getByText('~30.0')).toBeInTheDocument();                  // 48 slots × 2.5 kW × 0.25
+    expect(screen.getByText('-28%')).toBeInTheDocument();                   // 1.8 vs 2.5
+    expect(mockChart.props.data.datasets.find((d: any) => d.label === 'Forecast (P50)').data.filter((v: any) => v != null)[0]).toBe(2.5);
+    expect(localStorage.getItem('360w.solar.lead')).toContain('day');
+    click('Daily');
+    const p50 = mockChart.props.data.datasets.find((d: any) => d.label === 'Forecast (P50)').data;
+    expect(p50[0]).toBeCloseTo(30);                                         // full day at 2.5 kW
+    expect(p50[7]).toBeCloseTo(36);                                         // next days unchanged
+  });
+});
+
+describe('SolarCard forecast default', () => {
+  beforeEach(() => { mockChart.props = null; localStorage.clear(); });
+  it('U13 Auto is the default: day-ahead for finished slots, latest from the running slot on', () => {
+    const withDa = ts.map(r => ({ ...r, da_p50_kw: 2.5, da_p10_kw: 1.5, da_p90_kw: 3.5 }));
+    setup({ timeseries: withDa });
+    expect(screen.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Day-ahead up to now/)).toBeInTheDocument();
+    const p50 = mockChart.props.data.datasets.find((d: any) => d.label === 'Forecast (P50)').data.filter((v: any) => v != null);
+    expect(p50[0]).toBe(2.5);                                                // 06:00, finished: day-ahead
+    expect(p50[p50.length - 1]).toBe(2);                                     // after 13:00: latest
+    expect(screen.getByText('~27.5')).toBeInTheDocument();                   // (28 x 2.5 + 20 x 2) x 0.25
+    expect(screen.getByText('-28%')).toBeInTheDocument();                    // so far: 1.8 vs day-ahead 2.5
+    expect(localStorage.getItem('360w.solar.lead')).toBeNull();              // a default is not a choice
+  });
+});
+
 describe('SolarCard dip reasons', () => {
   beforeEach(() => { mockChart.props = null; localStorage.clear(); });
   it('Z6 today lists the events with staff detail and draws the markers', () => {

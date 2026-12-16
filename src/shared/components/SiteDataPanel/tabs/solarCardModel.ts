@@ -235,3 +235,27 @@ export function eventLines(spans: EventSpan[], idx: number): string[] {
   }
   return out;
 }
+
+/** Which forecast the card shows: the latest run per slot, or the day-ahead snapshot (newest before 00:00 IST of the slot's day). */
+export type SolarLead = 'auto' | 'latest' | 'day';
+
+const dayAhead = (r: any) => ({ ...r, predicted_kw: r.da_p50_kw ?? null, p10_kw: r.da_p10_kw ?? null, p90_kw: r.da_p90_kw ?? null });
+
+/**
+ * Auto (default, owner 2026-12-15): finished slots show the day-ahead forecast, the running slot and later the latest
+ * run. The latest run for a past slot was made ~25 s before it and already copied that slot's output, so it is no
+ * yardstick; for the hours ahead it is the better prediction. A finished slot without a day-ahead value keeps the
+ * latest, as energy-summary does (backend docs/test-scenarios/solar-forecast-day-ahead-so-far.md).
+ * Day-ahead: P50/P10/P90 from the timeseries' `da_*` columns, and blanked on the forecast rows, so a slot without a
+ * day-ahead forecast shows none instead of the latest run leaking in. GHI and physics are kept. Latest: unchanged.
+ */
+export function withLead(ts: any[], forecast: any[], lead: SolarLead, now = Date.now()): { ts: any[]; forecast: any[] } {
+  if (lead === 'latest') return { ts, forecast };
+  if (lead === 'auto') {
+    return { ts: (ts ?? []).map(r => (r.da_p50_kw != null && Date.parse(r.slot_ts) + SLOT_MS <= now ? dayAhead(r) : r)), forecast };
+  }
+  return {
+    ts: (ts ?? []).map(dayAhead),
+    forecast: (forecast ?? []).map(r => ({ ...r, p50_kw: null, p10_kw: null, p90_kw: null })),
+  };
+}

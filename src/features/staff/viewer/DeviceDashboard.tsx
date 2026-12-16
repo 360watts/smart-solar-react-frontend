@@ -123,11 +123,19 @@ function Tiles({ latest, meter }: { latest: Record<string, unknown> | null; mete
   );
 }
 
-type Sel = { hours: number; detail: Detail; readingId: string };
+type Sel = { hours: number; detail: Detail; readingId: string; day?: string };
+
+const DAY_MS = 864e5;
+/** Today's IST date as YYYY-MM-DD, `back` days earlier. */
+const istDay = (back = 0) => new Date(Date.now() + 5.5 * 36e5 - back * DAY_MS).toISOString().slice(0, 10);
+/** A picked IST day ends at the next IST midnight. */
+const dayEnd = (day: string) => new Date(Date.parse(`${day}T00:00:00+05:30`) + DAY_MS).toISOString();
+/** Raw readings are kept 10 days, so the picker goes no further back. */
+const KEEP_DAYS = 10;
 
 function Overview({ deviceId, meter, latest, sel, setSel }: { deviceId: number; meter: boolean; latest: Record<string, unknown> | null; sel: Sel; setSel: (s: Sel) => void }) {
   const readings = meter ? METER_READINGS : GATEWAY_READINGS;
-  const { hours, detail } = sel;
+  const { hours, detail, day = '' } = sel;
   const [data, setData] = useState<Series | null>(null);
   const [failed, setFailed] = useState(false);
   const reading = readings.find(r => r.id === sel.readingId) ?? readings[0];
@@ -138,14 +146,14 @@ function Overview({ deviceId, meter, latest, sel, setSel }: { deviceId: number; 
     let live = true, seq = 0;
     const load = () => {
       const my = ++seq;
-      return apiService.getDeviceSeries(deviceId, hours, detail, reading.keys)
+      return apiService.getDeviceSeries(deviceId, hours, detail, reading.keys, ...(day ? [dayEnd(day)] : []))
         .then((d: Series) => { if (live && my === seq) { setData(d); setFailed(false); } })
         .catch(() => { if (live && my === seq) setFailed(true); });
     };
     load();
-    const id = setInterval(load, hours === 1 ? 15_000 : 60_000);
+    const id = day ? undefined : setInterval(load, hours === 1 ? 15_000 : 60_000);  // a past day doesn't change
     return () => { live = false; clearInterval(id); };
-  }, [deviceId, hours, detail, reading.keys]);
+  }, [deviceId, hours, detail, reading.keys, day]);
 
   const PER: Record<Detail, string> = { every: '', '1m': 'minute', '5m': '5 minutes', '1h': 'hour', '1d': 'day' };
   const note = detail === 'every' ? 'Every reading as sent' : `Line is the average per ${PER[detail]}; the band is the lowest to highest reading in it`;
@@ -162,6 +170,12 @@ function Overview({ deviceId, meter, latest, sel, setSel }: { deviceId: number; 
           <div className="dt-pills" role="group" aria-label="Detail">
             {ALLOWED[hours].map(d => <button key={d} type="button" aria-pressed={detail === d} onClick={() => setSel({ ...sel, detail: d })}>{DETAIL_LABEL[d]}</button>)}
           </div>
+          <label className="dt-sub" title={`Readings are kept ${KEEP_DAYS} days`}>
+            Up to{' '}
+            <input type="date" aria-label="Show up to date" value={day} min={istDay(KEEP_DAYS)} max={istDay()}
+              onChange={e => setSel({ ...sel, day: e.target.value })} />
+          </label>
+          {day && <button type="button" className="dt-sub" onClick={() => setSel({ ...sel, day: '' })}>Latest</button>}
           <span className="dt-sub" style={{ marginLeft: 'auto' }}>{note}</span>
         </div>
         <div className="dt-chips" role="group" aria-label="Reading to chart">

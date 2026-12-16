@@ -1859,8 +1859,8 @@ class ApiService {
   }
 
   /** Overview mode of the device dashboard: exact series for <= 8 keys at one detail level, plus reporting stats. */
-  async getDeviceSeries(deviceId: number, hours: number, detail: string, keys: string[]): Promise<any> {
-    const q = new URLSearchParams({ hours: String(hours), detail, keys: keys.join(',') });
+  async getDeviceSeries(deviceId: number, hours: number, detail: string, keys: string[], end?: string): Promise<any> {
+    const q = new URLSearchParams({ hours: String(hours), detail, keys: keys.join(','), ...(end ? { end } : {}) });
     return this.request(`/devices/${deviceId}/dashboard/?${q}`);
   }
 

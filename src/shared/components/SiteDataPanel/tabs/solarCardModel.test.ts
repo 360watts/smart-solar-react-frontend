@@ -1,4 +1,4 @@
-import { buildSlots, dailyTotals, forecastDays, istMidnight, todayDot, todayKpis, trimNight, DAY_MS, SLOT_MS, type SolarSlot } from './solarCardModel';
+import { buildSlots, dailyTotals, forecastDays, istMidnight, todayDot, todayKpis, trimNight, withLead, DAY_MS, SLOT_MS, type SolarSlot } from './solarCardModel';
 
 // scenarios: docs/test-scenarios/solar-forecast-card.md (M1-M5)
 const DAY = Date.UTC(2026, 10, 17, 18, 30); // Nov 18 00:00 IST
@@ -182,5 +182,37 @@ describe('solar dip reasons', () => {
   it('Z5 customer-shaped events (no staff) give no staff line', () => {
     const spans = eventSpans([ev('cloud', at(10, 30), at(10, 45), false)], slots as any, day0 + 86_400_000);
     expect(eventLines(spans, 42).some(l => l.startsWith('Staff'))).toBe(false);
+  });
+
+  it('M11 day-ahead takes the da_* columns; a slot without one gets no forecast, never the latest run', () => {
+    const t0 = DAY + 12 * 3_600_000;
+    const ts = [
+      { slot_ts: iso(t0), actual_kw: 1, predicted_kw: 2, p10_kw: 1, p90_kw: 3, physics_baseline_kw: 2.5, da_p50_kw: 2.6, da_p10_kw: 1.5, da_p90_kw: 3.4 },
+      { slot_ts: iso(t0 + SLOT_MS), actual_kw: 1, predicted_kw: 2, p10_kw: 1, p90_kw: 3 },
+    ];
+    const forecast = [{ forecast_for: iso(t0 + SLOT_MS), p50_kw: 2, p10_kw: 1, p90_kw: 3, ghi_input_wm2: 500 }];
+    const v = withLead(ts, forecast, 'day');
+    const s = buildSlots(t0, t0 + 2 * SLOT_MS, v.ts, v.forecast, t0 + DAY_MS);
+    expect([s[0].p50, s[0].p10, s[0].p90, s[0].physics]).toEqual([2.6, 1.5, 3.4, 2.5]);
+    expect([s[1].p50, s[1].p10, s[1].p90, s[1].ghi]).toEqual([null, null, null, 500]);
+  });
+
+  it('M13 auto: finished slots take day-ahead (latest when a slot has none), the running slot on stays latest', () => {
+    const t0 = DAY + 12 * 3_600_000;
+    const row = (ms: number, da: boolean) => ({ slot_ts: iso(ms), actual_kw: 1, predicted_kw: 2, p10_kw: 1, p90_kw: 3,
+      ...(da ? { da_p50_kw: 2.6, da_p10_kw: 1.5, da_p90_kw: 3.4 } : {}) });
+    const ts = [row(t0, true), row(t0 + SLOT_MS, false), row(t0 + 2 * SLOT_MS, true), row(t0 + 3 * SLOT_MS, true)];
+    const forecast = [{ p50_kw: 2 }];
+    const v = withLead(ts, forecast, 'auto', t0 + 2 * SLOT_MS + 60_000);     // slots 0-1 finished, slot 2 running
+    expect(v.ts.map(r => r.predicted_kw)).toEqual([2.6, 2, 2, 2]);
+    expect([v.ts[0].p10_kw, v.ts[0].p90_kw]).toEqual([1.5, 3.4]);
+    expect(v.forecast).toBe(forecast);
+  });
+
+  it('M12 latest returns the rows unchanged', () => {
+    const ts = [{ predicted_kw: 2 }], forecast = [{ p50_kw: 2 }];
+    const v = withLead(ts, forecast, 'latest');
+    expect(v.ts).toBe(ts);
+    expect(v.forecast).toBe(forecast);
   });
 });

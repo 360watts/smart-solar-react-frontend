@@ -11,6 +11,11 @@ Tests: src/features/staff/viewer/__tests__/deviceChart.test.ts, DeviceDashboard.
 | T4 | Tiles | battery -1500 W, grid -300 W | open | Charging at 1.50 kW; Selling; grid shown as 0.30 kW | unit | P1 | passing |
 | T5 | Tiles | energy meter | open | Total power tile | unit | P1 | passing |
 | T6 | Chart | series call fails, no data yet | open | Couldn't load the chart. Trying again… | unit | P1 | passing |
+| P1 | Overview date | no date picked | render | date box empty, window ends at the latest reading, refreshes as before | unit | P0 | planned |
+| P2 | Overview date | pick Dec 10 | change | series asked with end = Dec 11 00:00 IST (2026-12-10T18:30:00.000Z); no refresh timer | unit | P0 | planned |
+| P3 | Overview date | a date is picked | click Latest | date cleared, back to the live window | unit | P1 | planned |
+| P4 | Overview date | today (IST) | render | min = 10 days back (raw readings are kept 10 days), max = today | unit | P1 | planned |
+| P5 | Overview date | date picked, then a range change | click 24 h | the new range still ends at the picked day | unit | P1 | planned |
 | C1 | Detail | range 6 h | render detail buttons | only Per minute and 5 min | unit | P0 | passing |
 | C2 | Detail | detail Every reading, switch range to 24 h | — | detail becomes 5 min | unit | P0 | passing |
 | C3 | Ticks | lo 1.2 hi 1.6, zero | niceTicks | 0, 0.5, 1, 1.5, 2 | unit | P1 | passing |

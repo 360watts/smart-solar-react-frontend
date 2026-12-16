@@ -62,7 +62,8 @@ export function slotsToFlows(slots: HouseSlot[], untilMs = Infinity): HouseFlows
   const use = slots.filter(s => Date.parse(s.ts) < untilMs && s.home_kw != null);
   const s = (k: keyof HouseSlot) => +(use.reduce((t, x) => t + n0(x[k] as number | null), 0) * 0.25).toFixed(3);
   return {
-    whole_home: use.length > 0 && use.every(x => x.whole_home), pv_kwh: s('pv_kw'), home_kwh: use.length ? s('home_kw') : null,
+    // the newest slot may still wait for its meter reading: it alone must not turn a whole day into "inverter circuits only"
+    whole_home: use.length > 1 && use.every((x, i) => x.whole_home || i === use.length - 1), pv_kwh: s('pv_kw'), home_kwh: use.length ? s('home_kw') : null,
     from_solar_kwh: s('from_solar_kw'), from_battery_kwh: s('from_battery_kw'), from_grid_kwh: s('from_grid_kw'), bought_kwh: s('bought_kw'),
     solar_to_battery_kwh: s('solar_to_battery_kw'), exported_kwh: s('exported_kw'),
   };
@@ -72,6 +73,13 @@ export function slotsToFlows(slots: HouseSlot[], untilMs = Infinity): HouseFlows
 export function avgPerKw(days: HouseDay[], panelKw: number, today: string): { value: number | null; n: number } {
   const use = days.filter(d => d.date !== today && d.pv_kwh != null && (d.coverage == null || d.coverage >= 0.9));
   return { n: use.length, value: use.length ? use.reduce((t, d) => t + n0(d.pv_kwh), 0) / use.length / panelKw : null };
+}
+
+/** The average day of a period: every kWh divided by the days counted (periods of unequal length compare fairly). */
+export function perDay(t: Totals): Totals {
+  const k = t.counted > 1 ? 1 / t.counted : 1;
+  return { ...t, pv: t.pv * k, home: t.home * k, fromSolar: t.fromSolar * k, fromBattery: t.fromBattery * k, fromGrid: t.fromGrid * k,
+    bought: t.bought * k, toBattery: t.toBattery * k, exported: t.exported * k };
 }
 
 export const change = (cur: number | null, prev: number | null) =>
@@ -150,13 +158,12 @@ export function buildFlags(days: HouseDay[], events: SiteEvent[], r: Range, hasB
   return { list, checks: 3 };
 }
 
-export function sentence(t: Totals, prev: Totals | null, label: string): string {
-  if (t.ownPct == null) return 'No readings for this period yet.';
-  const who = t.basis === 'whole' ? 'the home' : 'the inverter circuits';
-  const was = prev?.ownPct == null ? '' : prev.ownPct === t.ownPct ? ', the same as before'
-    : `, ${t.ownPct > prev.ownPct ? 'up' : 'down'} from ${prev.ownPct}%`;
-  return `${label} ${who} ran ${t.ownPct}% on its own power (solar + battery)${was}. `
-    + `It bought ${t.bought.toFixed(1)} kWh from the grid and sent ${t.exported.toFixed(1)} kWh back.`;
+/** The tab's headline and the line under it. `when` ends the headline ("today", "on Sun, 13 Dec", "over these 7 days"). */
+export function sentence(t: Totals, prev: Totals | null, when: string, running: boolean, prevWhen: string): [string, string] {
+  if (t.ownPct == null) return ['No readings for this period yet', ''];
+  const whole = t.basis === 'whole';
+  return [`${whole ? 'The home' : 'The inverter circuits'} ${!running ? 'ran' : whole ? 'has run' : 'have run'} ${t.ownPct}% on ${whole ? 'its' : 'their'} own power ${when}`,
+    prev?.ownPct == null ? '' : `It was ${prev.ownPct}% ${prevWhen}.`];
 }
 
 const SUM_KEYS = ['pv_kwh', 'home_kwh', 'from_solar_kwh', 'from_battery_kwh', 'from_grid_kwh', 'bought_kwh', 'solar_to_battery_kwh', 'exported_kwh'] as const;

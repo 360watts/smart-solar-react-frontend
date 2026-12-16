@@ -1,6 +1,6 @@
 import {
   avgPerKw,
-  addDays, buildFlags, calendarCells, change, customRange, daysOf, periodRange, prevRange, sentence, slotsToFlows,
+  addDays, buildFlags, calendarCells, change, customRange, daysOf, perDay, periodRange, prevRange, sentence, slotsToFlows,
   totals, unbalanced, weeks,
 } from './historyModel';
 import type { HouseDay, HouseSlot } from '../../../../services/api';
@@ -41,6 +41,23 @@ describe('historyModel', () => {
     expect([f.home_kwh, f.from_grid_kwh, f.whole_home]).toEqual([1.5, 1.5, true]);
   });
 
+  it('M13 only the newest slot may lack the meter reading', () => {
+    const s = (ts: string, whole: boolean): HouseSlot => ({
+      ts, whole_home: whole, pv_kw: 0, home_kw: 1, from_solar_kw: 0, from_battery_kw: 0, from_grid_kw: 1, bought_kw: 1,
+      solar_to_battery_kw: 0, exported_kw: 0, inverter_kw: 1, grid_board_kw: 0, inv_out_kw: 0, soc: 50,
+    });
+    const a = '2026-11-18T00:00:00Z', b = '2026-11-18T00:15:00Z';
+    expect(slotsToFlows([s(a, true), s(b, false)]).whole_home).toBe(true);
+    expect(slotsToFlows([s(a, false), s(b, true)]).whole_home).toBe(false);
+    expect(slotsToFlows([s(a, false)]).whole_home).toBe(false);
+  });
+
+  it('M12 average day', () => {
+    const t = perDay(totals([day('a'), day('b', { home_kwh: 20 }), day('c', { whole_home: false })]));
+    expect([t.counted, t.home, t.pv, t.bought, t.ownPct]).toEqual([2, 25, 30, 12, totals([day('a'), day('b', { home_kwh: 20 })]).ownPct]);
+    expect(perDay(totals([day('a')])).home).toBe(30);
+  });
+
   it('M5 incident flag covers its days', () => {
     const r = periodRange('7d', 0, NOW);
     const { list } = buildFlags([], [{ at: '2026-11-15T04:00:00Z', ended: '2026-11-17T10:00:00Z', kind: 'incident', title: 'Inverter offline', severity: 'critical' } as any], r, true, '2026-11-19');
@@ -71,9 +88,10 @@ describe('historyModel', () => {
 
   it('M7 sentence', () => {
     const cur = totals([day('a')]);
-    expect(sentence(cur, totals([day('b', { from_solar_kwh: 9 })]), 'Today')).toBe(
-      'Today the home ran 60% on its own power (solar + battery), up from 50%. It bought 12.0 kWh from the grid and sent 10.0 kWh back.');
-    expect(sentence(totals([day('a', { whole_home: false })]), null, 'Today')).toMatch(/^Today the inverter circuits ran 60%/);
+    expect(sentence(cur, totals([day('b', { from_solar_kwh: 9 })]), 'today', true, 'by this time the day before')).toEqual(
+      ['The home has run 60% on its own power today', 'It was 50% by this time the day before.']);
+    expect(sentence(totals([day('a', { whole_home: false })]), null, 'over these 7 days', false, '')).toEqual(
+      ['The inverter circuits ran 60% on their own power over these 7 days', '']);
     expect(change(12, 10)).toBe(20);
     expect(change(5, 0)).toBeNull();
   });
