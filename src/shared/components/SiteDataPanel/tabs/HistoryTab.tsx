@@ -15,8 +15,8 @@ import { ChartLegend, Seg, ink, inkMuted, legendFrom, segBtn, segWrap } from './
 import { HistoryCalendar } from './HistoryCalendar';
 import { halfHourPerKw, SLOT_MS } from './solarCardModel';
 import {
-  addDays, avgPerKw, balanceGap, buildFlags, customRange, dayStartMs, daysBetween, daysOf, fmtDay, istDay, perDay, periodRange, prevRange,
-  sentence, slotsToFlows, totals, unbalanced, weeks, type Metric, type Period, type Totals,
+  addDays, avgPerKw, buildFlags, customRange, dayStartMs, daysBetween, daysOf, fmtDay, istDay, perDay, periodRange, prevRange,
+  energyBalance, sentence, slotsToFlows, SLACK_KWH, STANDBY_KW, totals, weeks, type Metric, type Period, type Totals,
 } from './historyModel';
 
 // the 7-day bars mix a line ("Solar made") into a bar chart: both controllers must be registered
@@ -28,41 +28,78 @@ const FLAG_ROWS = 3;  // "Anything wrong?" shows this many lines, then "Show all
 const k1 = (v: number) => v.toFixed(1);
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Kolkata' });
 
-/** Solar made above home used on one kWh scale: the solar that went straight to the home lines up in both rows. */
-const Flow: React.FC<{ t: Totals; isDark: boolean }> = ({ t, isDark }) => {
-  const lost = Math.max(0, t.pv - t.fromSolar - t.toBattery - t.exported);
-  const all = t.exported + t.toBattery + lost + t.fromSolar + t.fromBattery + t.fromGrid || 1;
-  const seg = (v: number, bg: string, radius?: string): React.CSSProperties => ({
-    flex: `${Math.max(0, v)} 1 0`, minWidth: 0, overflow: 'hidden', background: bg, color: '#12151A', borderRadius: radius,
-    display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: v > 0 ? '0 clamp(4px, 1.2vw, 14px)' : 0, fontSize: '0.8125rem', lineHeight: 1.3,
-  });
-  const word = (v: number, name: string) => (v / all >= 0.12 ? <><b style={{ fontSize: '1.05rem' }}>{k1(v)}</b><span>{name}</span></> : null);
-  const row: React.CSSProperties = { display: 'flex', gap: 2, height: 68 };
-  const big = (name: string, v: number, right: boolean): React.ReactNode => (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: right ? 'flex-end' : 'flex-start', fontSize: '0.8125rem', lineHeight: 1.3 }}>
-      <span>{name}</span><b style={{ fontSize: 'clamp(1.05rem, 2vw, 1.5rem)', whiteSpace: 'nowrap' }}>{k1(v)} kWh</b>
+/** Energy in (left) against energy out (right) on one kWh scale, a badge in the middle (U24). The gap sits at the outer end of
+ * whichever side is short, so counting it makes both sides the same length: grey stripes when it is the inverter's own use,
+ * amber when a reading is probably missing (U25-U27). Every block names its kWh in the line under the strip (U28). */
+type BlockKey = 'pv' | 'fromBattery' | 'bought' | 'home' | 'toBattery' | 'exported' | 'gap';
+const AMBER = '#F59E0B';
+
+const Balance: React.FC<{ t: Totals; hours: number; isDark: boolean }> = ({ t, hours, isDark }) => {
+  const [on, setOn] = useState<BlockKey | null>(null);
+  const b = energyBalance(t, hours);
+  const short = b.gap >= 0 ? 'out' : 'in', g = Math.abs(b.gap), max = Math.max(b.inKwh, b.outKwh) || 1;
+  const gapText = b.ok
+    ? `Inverter use: ${k1(g)} kWh. Within the normal ${k1(b.allow)} kWh (the inverter's own ${Math.round(STANDBY_KW * 1000)} W over ${k1(hours)} h, ± ${SLACK_KWH} kWh meter rounding).`
+    : b.gap > 0 ? `${k1(g)} kWh went in but did not come out, more than the normal ${k1(b.allow)} kWh the inverter uses. A reading on the out side is probably missing.`
+      : `${k1(g)} kWh more came out than went in, which can't happen. A reading on the in side is missing.`;
+  const verdict = b.ok ? 'Adds up' : b.gap > 0 ? `${k1(g)} kWh unaccounted for` : `${k1(g)} kWh missing on the in side`;
+  const gapBg = b.ok ? `repeating-linear-gradient(135deg, ${isDark ? '#3A4150' : '#C9D1D6'} 0 6px, transparent 6px 10px)`
+    : `repeating-linear-gradient(135deg, ${AMBER} 0 7px, #FCD34D 7px 12px)`;
+  const blocks: Record<BlockKey, [string, number, string, 'in' | 'out']> = {
+    pv: ['Solar made', t.pv, SOLAR, 'in'], fromBattery: ['Battery out', t.fromBattery, BATT, 'in'], bought: ['Bought from the grid', t.bought, GRID, 'in'],
+    home: ['Home used', t.home, isDark ? '#C5CED6' : '#6B7A86', 'out'], toBattery: ['Battery in', t.toBattery, BATT, 'out'],
+    exported: ['Exported', t.exported, '#F9CFAE', 'out'], gap: [b.ok ? 'Inverter use' : 'Unaccounted for', g, gapBg, short],
+  };
+  const line = (k: BlockKey) => (k === 'gap' ? gapText : `${blocks[k][0]}: ${k1(blocks[k][1])} kWh.`);
+  const block = (k: BlockKey) => {
+    const [name, v, bg] = blocks[k];
+    if (v < 0.005) return null;
+    return (
+      <button key={k} type="button" data-testid={`balance-${k}`} aria-label={line(k)}
+        onMouseEnter={() => setOn(k)} onFocus={() => setOn(k)} onClick={() => setOn(k)} onMouseLeave={() => setOn(null)} onBlur={() => setOn(null)}
+        style={{
+          flex: `${v} 1 0`, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', border: 0, margin: 0, padding: 0, cursor: 'pointer',
+          background: bg, color: '#12151A', font: '600 0.875rem Rubik, sans-serif', opacity: !on || on === k ? 1 : 0.35, transition: 'opacity 120ms',
+          boxShadow: k === 'gap' && !b.ok ? 'inset 0 0 0 2px #B45309' : undefined, outlineOffset: 2,
+        }} title={name}>
+        {v / max >= 0.09 ? k1(v) : ''}
+      </button>
+    );
+  };
+  const side = (keys: BlockKey[], len: number, left: boolean) => (
+    <div style={{ display: 'flex', justifyContent: left ? 'flex-end' : 'flex-start', minWidth: 0 }}>
+      <div style={{ display: 'flex', gap: 2, height: 48, width: `${(len / max) * 100}%`, borderRadius: left ? '12px 0 0 12px' : '0 12px 12px 0', overflow: 'hidden' }}>
+        {keys.map(block)}
+      </div>
     </div>
   );
-  const inRight = (t.fromBattery + t.fromGrid) / all >= 0.2, inLeft = (t.exported + t.toBattery + lost) / all >= 0.2;
+  const total = (name: string, v: number, left: boolean) => (
+    <span style={{ fontSize: '0.8125rem', color: 'var(--muted-foreground)', textAlign: left ? 'right' : 'left', whiteSpace: 'nowrap' }}>
+      {name}<br /><b style={{ fontSize: '1.1rem', color: ink(isDark) }}>{k1(v)}</b>
+    </span>
+  );
+  const inKeys: BlockKey[] = [...(short === 'in' ? ['gap' as const] : []), 'bought', 'fromBattery', 'pv'];
+  const outKeys: BlockKey[] = ['home', 'toBattery', 'exported', ...(short === 'out' ? ['gap' as const] : [])];
   return (
-    <div data-testid="history-flow" style={{ display: 'flex', flexDirection: 'column', gap: 4, color: ink(isDark) }}>
-      {!inRight && big('Solar made', t.pv, false)}
-      <div style={row}>
-        <div style={seg(t.exported, '#F9CFAE', '12px 0 0 12px')}>{word(t.exported, 'Exported')}</div>
-        <div title={`${k1(t.toBattery)} kWh into the battery`} style={seg(t.toBattery, BATT)}>{word(t.toBattery, 'To battery')}</div>
-        <div title={`${k1(lost)} kWh not accounted for`} style={seg(lost, isDark ? '#3A4150' : '#C9D1D6')} />
-        <div style={seg(t.fromSolar, SOLAR, '0 12px 0 0')}>{word(t.fromSolar, 'To the home')}</div>
-        <div style={{ flex: `${t.fromBattery + t.fromGrid} 1 0`, minWidth: 0, display: 'flex', alignItems: 'center', paddingLeft: 12 }}>{inRight && big('Solar made', t.pv, false)}</div>
+    <div data-testid="balance" style={{ display: 'flex', flexDirection: 'column', gap: 10, color: ink(isDark) }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 16px', alignItems: 'baseline' }}>
+        <h3 style={{ margin: 0, fontFamily: 'Rubik, sans-serif', fontSize: '0.9375rem', fontWeight: 600 }}>Energy in and out, kWh</h3>
+        <span data-testid="balance-verdict" style={{ fontSize: '0.875rem', fontWeight: b.ok ? 400 : 600, color: b.ok ? 'var(--muted-foreground)' : isDark ? '#FCD34D' : '#7A4A05' }}>{verdict}</span>
       </div>
-      <div style={row}>
-        <div style={{ flex: `${t.exported + t.toBattery + lost} 1 0`, minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 12 }}>{inLeft && big('Home used', t.home, true)}</div>
-        <div style={seg(t.fromSolar, SOLAR, '0 0 0 12px')}>{word(t.fromSolar, 'From solar')}</div>
-        <div title={`${k1(t.fromBattery)} kWh from the battery`} style={seg(t.fromBattery, BATT)}>{word(t.fromBattery, 'From battery')}</div>
-        <div style={seg(t.fromGrid, GRID, '0 12px 12px 0')}>{word(t.fromGrid, 'From grid')}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) 44px minmax(0, 1fr) auto', alignItems: 'center', gap: 8 }}>
+        {total('In', b.inKwh, true)}
+        {side(inKeys, b.inKwh + (short === 'in' ? g : 0), true)}
+        <span role="img" aria-label={verdict} style={{
+          width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: b.ok ? (isDark ? 'rgba(148,163,184,0.15)' : '#E6EBEE') : AMBER, color: b.ok ? ink(isDark) : '#12151A',
+        }}>
+          <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d={b.ok ? 'M5 11.5l4 4 8-9' : 'M11 5v7M11 16.5v.5'} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </span>
+        {side(outKeys, b.outKwh + (short === 'out' ? g : 0), false)}
+        {total('Out', b.outKwh, false)}
       </div>
-      {!inLeft && big('Home used', t.home, false)}
-      <p style={{ margin: '6px 0 0', fontSize: '0.8125rem', color: 'var(--muted-foreground)' }}>
-        Battery: {k1(t.toBattery)} kWh in from solar, {k1(t.fromBattery)} kWh out to the home.{lost >= 0.05 ? ` Grey: ${k1(lost)} kWh of solar not accounted for.` : ''}
+      <p role="status" data-testid="balance-line" style={{ margin: 0, minHeight: 20, fontSize: '0.8125rem', lineHeight: 1.45, color: on || b.ok ? ink(isDark) : isDark ? '#FCD34D' : '#7A4A05' }}>
+        {on ? line(on) : b.ok ? `In: solar, grid bought, battery out. Out: home, battery in, exported. ${gapText} Point at a block for its figure.` : gapText}
       </p>
     </div>
   );
@@ -145,6 +182,8 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
     before = inPrev.length ? perDay(totals(inPrev)) : null;
   }
   const running = period === 'today' && range.end === today;
+  // the balance allowance counts inverter standby over the hours read: so far today, or the average day's 24 (U29)
+  const hours = period === 'today' ? (day?.slots ?? []).filter(s => s.home_kw != null).length / 4 : 24;
   const hasBattery = period === 'today' ? (day?.slots ?? []).some(s => s.soc != null) : inRange.some(d => d.soc_max != null);
   const { list: flags, checks } = buildFlags(period === 'today' ? [] : inRange, events, range, hasBattery, today);
   const flagged = new Set(flags.flatMap(f => f.dates));
@@ -180,12 +219,12 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
     }
     const rows = weekly ? weeks(inRange, range) : daysOf(range).map(d => inRange.find(x => x.date === d));
     const bar = (lab: string, key: 'from_solar_kwh' | 'from_battery_kwh' | 'from_grid_kwh', c: string) =>
-      ({ type: 'bar' as const, label: lab, data: rows.map(r => r?.[key] ?? null), backgroundColor: rows.map(r => (r?.whole_home ? c : `${c}80`)), borderColor: c, stack: 'home' });
+      ({ type: 'bar' as const, label: lab, data: rows.map(r => r?.[key] ?? null), backgroundColor: rows.map(r => (r?.whole_home ? c : `${c}80`)), borderColor: c, stack: 'home', order: 1 });
     return {
       labels: weekly ? rows.map(r => `Week of ${fmtDay(r!.date)}`) : daysOf(range).map(fmtDay),
       datasets: [
         bar('From solar', 'from_solar_kwh', SOLAR), bar('From battery', 'from_battery_kwh', BATT), bar('From grid', 'from_grid_kwh', GRID),
-        { type: 'line' as const, label: 'Solar made', data: rows.map(r => r?.pv_kwh ?? null), borderColor: MADE, backgroundColor: MADE, pointRadius: 4, borderWidth: 2.5, tension: 0.25, spanGaps: true, stack: 'pv' },
+        { type: 'line' as const, label: 'Solar made', data: rows.map(r => r?.pv_kwh ?? null), borderColor: MADE, backgroundColor: MADE, pointRadius: 4, borderWidth: 2.5, tension: 0.25, spanGaps: true, stack: 'pv', order: 0 },
       ].map(d => ({ ...d, hidden: hidden.has(d.label) })),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -240,11 +279,13 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
   };
   const h2: React.CSSProperties = { margin: 0, fontFamily: 'Rubik, sans-serif', fontWeight: 700, fontSize: '1.05rem', color: ink(isDark) };
   const muted: React.CSSProperties = { margin: 0, fontFamily: 'Rubik, sans-serif', fontSize: '0.8125rem', color: 'var(--muted-foreground)' };
-  const note = estimate ?? (day?.note && period === 'today' ? day.note : null);
+  const noGrid = period === 'today' && cur.basis === 'inverter' && !!day?.parts?.includes('grid_board'); // U17
+  const note = noGrid ? 'Grid-board meter readings are missing, so only the inverter circuits are counted'
+    : cur.basis === 'whole' && estimate ? estimate : (day?.note && period === 'today' ? day.note : null);
   const until = running && lastMs ? hhmm(lastMs) : '';
   const [headline, was] = sentence(cur, before, period !== 'today' ? `over these ${range.len} days` : running ? 'today' : `on ${fmtDay(range.end)}`,
     running, period !== 'today' ? 'in the period before' : running ? `by ${until} the day before` : 'the day before');
-  const scope = period === 'today' ? (cur.basis === 'inverter' ? 'Inverter circuits only.' : '')
+  const scope = period === 'today' ? (cur.basis === 'inverter' && !noGrid ? 'Inverter circuits only.' : '')
     : cur.basis === 'inverter' ? 'Average day, inverter circuits only.'
     : cur.counted < cur.of ? `Average day from the ${cur.counted} of ${cur.of} finished days with whole-home readings.` : `Average day over ${cur.of} finished days.`;
   const cols = period !== 'today' ? ['Average day', 'Before'] : running ? ['Today', 'Yesterday'] : ['This day', 'Day before'];
@@ -332,15 +373,10 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
         {empty ? <p style={muted}>{loading ? 'Loading history…' : 'No readings for this period yet.'}</p> : (
           <>
             <div>
-              <h2 style={{ margin: 0, fontFamily: 'Rubik, sans-serif', fontWeight: 600, fontSize: 'clamp(1.4rem, 3vw, 2.1rem)', lineHeight: 1.15, color: ink(isDark) }}>{headline}</h2>
+              <h2 style={{ margin: 0, fontFamily: 'Rubik, sans-serif', fontWeight: 600, fontSize: 'clamp(1.4rem, 3vw, 2.1rem)', lineHeight: 1.15, color: ink(isDark) }} title="Own power = (solar + battery that ran the home) ÷ home use">{headline}</h2>
               <p style={{ ...muted, marginTop: 8, fontSize: '0.9375rem', lineHeight: 1.5 }}>{[was, scope, note ? `${note}.` : ''].filter(Boolean).join(' ')}</p>
             </div>
-            <Flow t={cur} isDark={isDark} />
-            {unbalanced(cur) && (
-              <p style={muted} title="Solar made minus (to the home + into the battery + exported)">
-                Figures don't fully balance: solar made and where it went differ by {k1(Math.abs(balanceGap(cur)))} kWh.
-              </p>
-            )}
+            <Balance t={cur} hours={hours} isDark={isDark} />
           </>
         )}
       </section>

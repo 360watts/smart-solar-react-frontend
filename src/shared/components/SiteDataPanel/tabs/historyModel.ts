@@ -85,9 +85,18 @@ export function perDay(t: Totals): Totals {
 export const change = (cur: number | null, prev: number | null) =>
   cur == null || prev == null || prev <= 0 ? null : Math.round(((cur - prev) / prev) * 100);
 
-/** Spec: if solar made and its three destinations differ by more than 5%, say so; never force a balance. */
-export const balanceGap = (t: Totals) => t.pv - t.fromSolar - t.toBattery - t.exported;
-export const unbalanced = (t: Totals) => t.pv > 0 && Math.abs(balanceGap(t)) > 0.05 * t.pv;
+/** Energy in (solar + bought + battery out) against energy out (home + exported + battery in); never forced to balance.
+ * The inverter draws a flat ~110 W itself (coim_002, Dec 16: 31 nights 00:10-05:30 IST, counters 94-131 W, 5-min power 111 W;
+ * full days 2.1-2.3 kWh whatever the sun made, so no loss that grows with solar: its solar counter is already AC). Allowance =
+ * that standby over the hours counted + 0.3 kWh for the counters' 0.1 kWh rounding (U25); more is a missing reading (U26, U27).
+ * ponytail: battery out is the part that reached the home (backend caps it); add a battery_out field if a site ever
+ * discharges to the grid. Standby is measured on coim_002 only: make it per site when a second site goes live. */
+export const STANDBY_KW = 0.11, SLACK_KWH = 0.3;
+export function energyBalance(t: Totals, hours: number) {
+  const inKwh = t.pv + t.bought + t.fromBattery, outKwh = t.home + t.exported + t.toBattery, gap = inKwh - outKwh;
+  const allow = STANDBY_KW * hours + SLACK_KWH;
+  return { inKwh, outKwh, gap, allow, ok: gap >= -0.05 && gap <= allow };
+}
 
 /** One "Anything wrong?" line: title + ×count + short `when`; `detail` sits behind a click. */
 export interface Flag {

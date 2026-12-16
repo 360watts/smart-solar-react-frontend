@@ -63,7 +63,7 @@ describe('HistoryTab', () => {
     const [f, w, c, t] = ['history-flags', 'history-where', 'history-chart', 'history-compare'].map(id => screen.getByTestId(id));
     for (const [a, b] of [[f, w], [w, c], [c, t]]) expect(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(f).toHaveTextContent('All clear · 3 checks');
-    expect(screen.getByTestId('history-flow')).toHaveTextContent('Solar made2.0 kWh');
+    expect(screen.getByTestId('balance-pv')).toHaveAccessibleName('Solar made: 2.0 kWh.');
     expect(t).toHaveTextContent('Own power60%60%');
     expect(screen.queryByTestId('kpi')).toBeNull();
   });
@@ -213,12 +213,78 @@ describe('HistoryTab', () => {
     expect(scales.y.max).toBe(scales.src.max);
   });
 
-  it('U10 balance note', async () => {
+  it('U17 grid-board meter missing today: says so, no "estimated from two meters" note', async () => {
     mockGetDay.mockImplementation((_s: string, date: string) => Promise.resolve({
-      date, parts: ['grid_board', 'inverter'], whole_home: true, note: null, slots: [{ ...slot(`${date}T00:00:00Z`), pv_kw: 6 }],
+      date, parts: ['grid_board', 'inverter'], whole_home: true, note: null, estimate_note: 'Grid circuits estimated from two meters since 11 Dec',
+      slots: [slot(`${date}T00:00:00Z`, false), slot(`${date}T00:15:00Z`, false)],
     }));
     setup();
-    await screen.findByTestId('chart');
-    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent("Figures don't fully balance"));
+    await waitFor(() => expect(screen.getByTestId('history-where')).toHaveTextContent('Grid-board meter readings are missing, so only the inverter circuits are counted'));
+    expect(screen.getByTestId('history-where')).not.toHaveTextContent('estimated from two meters');
+    expect(screen.getByTestId('history-where')).not.toHaveTextContent('Inverter circuits only');
+  });
+
+  it('U22 the headline says how own power is worked out', async () => {
+    setup();
+    const h = await screen.findByRole('heading', { level: 2, name: /own power/ });
+    expect(h).toHaveAttribute('title', 'Own power = (solar + battery that ran the home) ÷ home use');
+  });
+
+
+  const today = (o: Record<string, number>) => mockGetDay.mockImplementation((_s: string, date: string) => Promise.resolve({
+    date, parts: ['grid_board', 'inverter'], whole_home: true, note: null,
+    slots: [`${date}T00:00:00Z`, `${date}T00:15:00Z`].map(ts => ({ ...slot(ts), ...o })),
+  }));
+
+  it('U24 U28 in against out with a badge; every block names its kWh', async () => {
+    setup();
+    await screen.findByTestId('balance');
+    expect(screen.getByTestId('balance')).toHaveTextContent('In3.0');
+    expect(screen.getByTestId('balance')).toHaveTextContent('Out3.0');
+    expect(screen.getByTestId('balance-verdict')).toHaveTextContent('Adds up');
+    fireEvent.mouseEnter(screen.getByTestId('balance-pv'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent('Solar made: 2.0 kWh.');
+    expect(screen.getByTestId('balance-home')).toHaveStyle({ opacity: '0.35' });
+    fireEvent.mouseLeave(screen.getByTestId('balance-pv'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent('Point at a block for its figure');
+    fireEvent.focus(screen.getByTestId('balance-bought'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent('Bought from the grid: 0.8 kWh.');
+  });
+
+  it('U25 a small gap is the inverter\'s own use', async () => {
+    today({ bought_kw: 2 });
+    setup();
+    await waitFor(() => expect(screen.getByTestId('balance-verdict')).toHaveTextContent('Adds up'));
+    fireEvent.mouseEnter(screen.getByTestId('balance-gap'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent("Inverter use: 0.2 kWh. Within the normal 0.4 kWh (the inverter's own 110 W over 0.5 h, ± 0.3 kWh meter rounding).");
+  });
+
+  it('U26 more in than out past the allowance is flagged', async () => {
+    today({ pv_kw: 6 });
+    setup();
+    await waitFor(() => expect(screen.getByTestId('balance-verdict')).toHaveTextContent('1.0 kWh unaccounted for'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent('A reading on the out side is probably missing');
+  });
+
+  it('U27 more out than in is flagged on the in side', async () => {
+    today({ pv_kw: 2 });
+    setup();
+    await waitFor(() => expect(screen.getByTestId('balance-verdict')).toHaveTextContent('1.0 kWh missing on the in side'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent("which can't happen");
+  });
+
+  it('U29 7 days: the average day, allowance over 24 h', async () => {
+    mockGetDaily.mockImplementation((_s: string, start: string, end: string) => {
+      const days: any[] = [];
+      for (let d = start; d <= end; d = addD(d, 1)) days.push({ ...dayRow(d), bought_kwh: 14 });
+      return Promise.resolve({ start, end, parts: ['grid_board', 'inverter'], note: null, days });
+    });
+    setup();
+    await screen.findByTestId('balance');
+    click('7 days');
+    await waitFor(() => expect(screen.getByTestId('balance')).toHaveTextContent('In50.0'));
+    expect(screen.getByTestId('balance-verdict')).toHaveTextContent('Adds up');
+    fireEvent.mouseEnter(screen.getByTestId('balance-gap'));
+    expect(screen.getByTestId('balance-line')).toHaveTextContent('over 24.0 h');
   });
 });

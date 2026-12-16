@@ -33,12 +33,25 @@
 | U7 | Tab | Inverter detail on | toggle | inverter output and inverter-side load lines added to the Today chart | unit | P2 | passing |
 | U8 | Tab | Table view | click Table | table with the same rows | unit | P2 | passing |
 | U9 | Tab | Pick dates, From set 90 days back | change | weekly bars ("Week of …"), 13 of them; ≤ 60 days stays daily | unit | P1 | passing |
-| U10 | Tab | solar made ≠ home + battery + exported by > 5% | render | "Figures don't fully balance" note with the gap | unit | P2 | passing |
+| U10 | Tab | solar made ≠ home + battery + exported by > 5% | render | "Figures don't fully balance" note with the gap | unit | P2 | removed (Dec 16: replaced by the balance strip U24–U29) |
 | U12 | Tab | backend sends `panel_kw` | Today, 7 days, Table, hover | "Solar per kW of panels" comparison row (so far / average of full days), table column (Today: once per half hour), tooltip line; no panel size: none of them | unit | P1 | passing |
 | U13 | Tab | Today or bar chart | click a legend name; drag across the chart | Today is plain unfilled lines, each at its own value; the series hides or shows and the axis rescales; drag zooms in, Reset Zoom or another period restores | unit | P1 | passing |
 | U15 | Tab | Today | render | one chart, three panels sharing the time axis: solar made and home used on top, the home's sources in the middle, battery % at the bottom | unit | P1 | passing |
 | U16 | Tab | issues in the period | click the alerts button | the list opens (3 rows, then Show all); no issues: "All clear · 3 checks" | unit | P1 | passing |
-| U14 | Tab | backend sends `estimate_note` | Today, 7 days | the note shows under the headline | unit | P1 | passing |
+| U14 | Tab | backend sends `estimate_note` | Today, 7 days | the note shows under the headline, only when the totals are whole-home (U17) | unit | P1 | passing |
+| U17 | Tab | site has a grid-board meter, today counted as inverter circuits only (Dec 16: meter 115 silent since 14:30 the day before, so the two-meter estimate can't run) | Today | says "Grid-board meter readings are missing, so only the inverter circuits are counted."; no "estimated from two meters" note (it contradicted the headline) | unit | P0 | passing |
+| U18 | Flow | hover or keyboard focus on any slice | Today | a tooltip by the slice: its name, kWh, share of solar made (top row) or of home use (bottom row), one plain sentence | unit | P0 | removed (Dec 16: replaced by the balance strip U24–U29) |
+| U19 | Flow | hover "To the home" or "From solar" | Today | both slices stay lit, the rest dim: they are the same energy | unit | P1 | removed (Dec 16: replaced by the balance strip U24–U29) |
+| U20 | Flow | solar made − its three destinations is 0–6% of solar | Today | the grey slice is "Inverter losses" (DC → AC conversion), not "not accounted for"; over 6% keeps "not accounted for" | unit | P1 | removed (Dec 16: replaced by the balance strip U24–U29) |
+| U21 | Flow | bought from grid more than the home's "From grid" (Dec 16 09:00: 2.3 vs 1.5 kWh) | Today | the grid tooltip and the footer say how much was bought and that the rest charged the battery or ran the inverter itself | unit | P0 | removed (Dec 16: replaced by the balance strip U24–U29) |
+| U22 | Flow | the headline % | hover | says how it is worked out: (solar + battery to the home) ÷ home use | unit | P2 | passing |
+| U23 | Flow | the gap that lines the rows up (top: home use not covered by solar; bottom: solar the home didn't use) | hover or focus | drawn as a dashed outline holding the row's total; tooltip says what it stands for with kWh and %; the slices it stands for in the other row stay lit | unit | P1 | removed (Dec 16: replaced by the balance strip U24–U29) |
+| U24 | Balance | any period with readings | render | one strip: in (solar made + bought + battery out) on the left, out (home used + exported + battery in) on the right, totals at both ends, a badge in the middle | unit | P0 | passing |
+| U25 | Balance | in − out between 0 and the allowance (the inverter's measured 110 W standby × hours counted + 0.3 kWh for counter rounding) | render | the gap is a grey striped "Inverter use" block on the out side; verdict "Adds up" | unit | P0 | passing |
+| U26 | Balance | in − out above the allowance | render | the gap is an amber block on the out side; verdict "N kWh unaccounted for"; the line under the strip says a reading on the out side is probably missing | unit | P0 | passing |
+| U27 | Balance | out more than in | render | amber block on the in side; verdict "N kWh missing on the in side" | unit | P0 | passing |
+| U28 | Balance | hover, keyboard focus or tap a block | use | the line under the strip names it with its kWh; leaving puts back the default line | unit | P1 | passing |
+| U29 | Balance | 7 or 30 days | render | figures are the average day; the allowance uses 24 h | unit | P1 | passing |
 
 ## Live verification
 
@@ -49,5 +62,6 @@
 | L3 | switching periods, ‹ › | use | instant after the first load (5-min cache) | P1 | planned |
 | L4 | a site without a meter | look | inverter-only label everywhere | P1 | planned |
 | L5 | light and dark mode, 390 px wide | look | readable, the calendar fits, no sideways page scroll | P1 | planned |
+| L8 | coim_002 Today and 7 days, mouse, Tab key and touch over each block | use | the strip matches the inverter counters (pv, buy, sell, charge, discharge, load); a normal night shows "Adds up"; measure the real overnight standby and set the allowance from it (Dec 16: measured 110 W over 31 nights, set; no conversion-loss term needed) | P1 | planned |
 | L7 | coim_002 Today, "From grid" on and off, drag to zoom | look | solar and battery readable with grid hidden; zoom and reset work | P1 | planned |
 | L6 | coim_002 as an operator and as staff | open History | Solar per kW = solar made ÷ the site's panel kW | P1 | planned |

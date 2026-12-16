@@ -1,7 +1,7 @@
 import {
   avgPerKw,
   addDays, buildFlags, calendarCells, change, customRange, daysOf, perDay, periodRange, prevRange, sentence, slotsToFlows,
-  totals, unbalanced, weeks,
+  energyBalance, totals, weeks,
 } from './historyModel';
 import type { HouseDay, HouseSlot } from '../../../../services/api';
 
@@ -112,8 +112,11 @@ describe('historyModel', () => {
     const w = weeks(daysOf(r).map(d => day(d)), r);
     expect(w).toHaveLength(13);
     expect([w[0].date, w[0].home_kwh, w[12].home_kwh]).toEqual(['2026-08-22', 210, 180]); // 7 days, then the last 6
-    expect(unbalanced(totals([day('a')]))).toBe(false);
-    expect(unbalanced(totals([day('a', { pv_kwh: 40 })]))).toBe(true);
+    // U25-U27: in 48 = out 48; 2 kWh over is the inverter's own use (24 h x 0.11 + 0.3 = 2.94); 10 kWh is not; out > in never adds up
+    expect(energyBalance(totals([day('a')]), 24)).toMatchObject({ inKwh: 48, outKwh: 48, gap: 0, ok: true });
+    expect(energyBalance(totals([day('a', { pv_kwh: 32 })]), 24).ok).toBe(true);
+    expect(energyBalance(totals([day('a', { pv_kwh: 40 })]), 24)).toMatchObject({ gap: 10, ok: false });
+    expect(energyBalance(totals([day('a', { pv_kwh: 28 })]), 24).ok).toBe(false);
   });
 
   it('M11 average per kW counts full days only', () => {
