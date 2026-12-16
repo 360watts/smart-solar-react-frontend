@@ -29,6 +29,7 @@ The "Devices on it" column and the "uploaded by" name are left out: the firmware
 | U6 | Upload | backend 400 / 403 | submit | the backend sentence for 400, "not allowed" sentence for 403 | unit | P1 | passing |
 | U7 | Upload | Cancel | click | form cleared, back to Builds | unit | P2 | passing |
 | U8 | Upload | file dropped on zone | drop | file taken like Choose file | unit | P2 | passing |
+| U9 | Upload | ESP-IDF .bin chosen (e.g. EM26 v3.0.1) | choose | build number and device type filled from the image (same parser as OTA page / Builds card); a number already typed is kept | unit | P1 | passing |
 
 ## Live verification
 - Viewer with device operations, gateway page: only gateway builds; upload a small .bin inactive; it appears; activate and deactivate each ask first; no Delete.

@@ -51,7 +51,7 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
   const can = useAccess().can('device_control');
   const { user } = useAuth();
   const isMeter = dev.device_type === 'energy_meter';
-  const groups = isMeter ? [['meter', 'Meter', 3], ['connection', 'Connection', 1]] as const : [['behaviour', 'Device behaviour', 3], ['connection', 'Connection', 3]] as const;
+  const groups = isMeter ? [['meter', 'Meter', 4], ['connection', 'Connection', 1]] as const : [['behaviour', 'Device behaviour', 3], ['connection', 'Connection', 3]] as const;
   const [cur, setCur] = useState<any>(null);
   const [grp, setGrp] = useState<string>(groups[0][0]);
   const [draft, setDraft] = useState<Draft>({});
@@ -218,7 +218,7 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
           </div>
         </>)}
 
-        {grp === 'meter' && sec('Meter', uart ? '2 settings' : '3 settings', 'os-h3', <>
+        {grp === 'meter' && sec('Meter', uart ? '3 settings' : '4 settings', 'os-h3', <>
           <Row label="Publish interval" help={`How often the meter sends readings. ${lo} to ${hi} seconds, empty for the meter default.`} st={chip('meter_interval', 'iv')}>
             <div className="os-unit">
               <input className={`os-in${staged('iv') ? ' chg' : ''}`} type="number" aria-label="Publish interval (seconds)" min={lo} max={hi} step={uart ? 0.05 : 1} placeholder={`${DEFAULT_ONLINE_S} (default)`}
@@ -257,6 +257,9 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
               {calError && <span role="alert" className="ops-meta os-bad">{calError}</span>}
             </div>
           </div>
+          <Row label="Send logs" help={uart ? 'The meter uploads its log files after each restart.' : 'The meter uploads its serial log every few minutes. Needs firmware v3.0.3 or later.'} st={logsChip()}>
+            <Sw on={val('logs')} label="Send logs" chg={staged('logs')} onChange={v => stage('logs', v)} />
+          </Row>
         </>)}
 
         {notice && <Notice role="status" tone="bad">{notice}</Notice>}

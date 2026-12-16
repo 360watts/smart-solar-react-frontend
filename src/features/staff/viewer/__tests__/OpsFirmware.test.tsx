@@ -26,6 +26,7 @@ const fill = (f = file(), v = '2.2.6') => {
   fireEvent.change(screen.getByLabelText('Firmware file'), { target: { files: [f] } });
   fireEvent.change(screen.getByLabelText('Build number'), { target: { value: v } });
 };
+const ascii = (t: string) => Uint8Array.from(t, c => c.charCodeAt(0));
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Upload build' }));
 
 beforeEach(() => {
@@ -157,6 +158,35 @@ describe('OpsFirmware', () => {
     expect(await screen.findByText(/2\.2\.6 uploaded/i)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /^builds/i })).toHaveAttribute('aria-selected', 'true');
     expect(apiService.getFirmwareVersions).toHaveBeenCalledTimes(2);
+  });
+
+  it('U9 reads the chosen image and fills the build number and device type (blanks only)', async () => {
+    // EM26 Arduino image: ESP32-C6 header, git hash in the app descriptor, FIRMWARE_VERSION before the banner string
+    const strings = ['   EM26 3-PHASE ENERGY METER (ESP32-C6)', 'v3.0.1', '   Firmware: %s | Hardware: %s'];
+    const head = new Uint8Array(112); head[0] = 0xE9; head[12] = 13;
+    head.set([0x32, 0x54, 0xCD, 0xAB], 32); head.set(ascii('afa5cdd'), 48);
+    const body = ascii('\0' + strings.join('\0') + '\0');
+    const bytes = new Uint8Array(head.length + body.length); bytes.set(head); bytes.set(body, head.length);
+    const f = new File([bytes], 'EM26_v3.0.1.bin');
+    Object.defineProperty(f, 'arrayBuffer', { value: () => Promise.resolve(bytes.buffer) });
+    view(gw);
+    fireEvent.click(screen.getByRole('tab', { name: /upload a build/i }));
+    fireEvent.change(screen.getByLabelText('Firmware file'), { target: { files: [f] } });
+    await waitFor(() => expect(screen.getByLabelText('Build number')).toHaveValue('3.0.1'));
+    expect(screen.getByLabelText('For which device')).toHaveValue('energymeter');
+  });
+
+  it('U9b keeps a build number already typed', async () => {
+    const head = new Uint8Array(112); head[0] = 0xE9; head[12] = 13;
+    head.set([0x32, 0x54, 0xCD, 0xAB], 32); head.set(ascii('3.0.1'), 48);
+    const f = new File([head], 'x.bin');
+    Object.defineProperty(f, 'arrayBuffer', { value: () => Promise.resolve(head.buffer) });
+    view(gw);
+    fireEvent.click(screen.getByRole('tab', { name: /upload a build/i }));
+    fireEvent.change(screen.getByLabelText('Build number'), { target: { value: '9.9.9' } });
+    fireEvent.change(screen.getByLabelText('Firmware file'), { target: { files: [f] } });
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.getByLabelText('Build number')).toHaveValue('9.9.9');
   });
 
   it('U2 a meter uploads as energymeter, inactive by default', async () => {

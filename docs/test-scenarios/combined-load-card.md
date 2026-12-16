@@ -56,6 +56,7 @@ Tests: `tabs/loadCardModel.test.ts`, `tabs/LoadCard.test.tsx`.
 | C10 | inverter accuracy in the response | render, Today | KPI tiles (Nov 18, shared with the Solar card): "Inverter so far", "Expected by …", "Typical error" with "Day-ahead, last 7 days · …% inside the range"; legend text 14 px bold; chips only for gaps and grid notes | unit | P2 | passing |
 | C14 | Line = All, forecast on, Today (Nov 30 screenshot: the tile said only "Day-ahead" while the dashed line is inverter + grid) | render | the Typical error tile reads "Inverter forecast · day-ahead, last 7 days"; on Line = Inverter it stays "Day-ahead, last 7 days" | unit | P2 | passing |
 | C15 | Today at 14:57 IST (Nov 30: "37% of solar day" read as daylight) | render | the now marker says "% of the day (from 06:00)" | unit | P3 | passing |
+| C16 | the card was left on Last 7 days, page opens with hours 24 (Dec 16: "8640 min with a line missing", "Inverter so far 2.2 kWh" for a week) | open the Load tab | onHoursChange(168) on mount, so the 7 days are fetched; Today restores 24 | unit | P0 | passing |
 
 ## Edge cases from design review
 

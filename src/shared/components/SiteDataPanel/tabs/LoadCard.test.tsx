@@ -69,6 +69,12 @@ describe('LoadCard', () => {
     expect(p.onHoursChange).toHaveBeenLastCalledWith(24);
   });
 
+  it('C16 a remembered Last 7 days window fetches 7 days on open', () => {
+    localStorage.setItem('360w.load.window', 'last7');
+    const p = setup({ onHoursChange: jest.fn() });
+    expect(p.onHoursChange).toHaveBeenCalledWith(168);
+  });
+
   it('C5 Off hides the forecast without a fetch; a lead fetches its runs', () => {
     const p = setup();
     click('Off');

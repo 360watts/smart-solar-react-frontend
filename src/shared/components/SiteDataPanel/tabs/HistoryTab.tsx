@@ -218,17 +218,21 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
       return { labels, datasets: ds.map(d => ({ ...d, hidden: hidden.has(d.label) })) };
     }
     const rows = weekly ? weeks(inRange, range) : daysOf(range).map(d => inRange.find(x => x.date === d));
+    const starts = weekly ? rows.map(r => r!.date) : daysOf(range);
+    // the running day (or week) is not over: say "so far", pale bars, hollow solar dot (U30)
+    const sofar = starts.map(d => (weekly ? d <= today && today <= addDays(d, 6) : d === today));
     const bar = (lab: string, key: 'from_solar_kwh' | 'from_battery_kwh' | 'from_grid_kwh', c: string) =>
-      ({ type: 'bar' as const, label: lab, data: rows.map(r => r?.[key] ?? null), backgroundColor: rows.map(r => (r?.whole_home ? c : `${c}80`)), borderColor: c, stack: 'home', order: 1 });
+      ({ type: 'bar' as const, label: lab, data: rows.map(r => r?.[key] ?? null), backgroundColor: rows.map((r, i) => (r?.whole_home && !sofar[i] ? c : `${c}80`)), borderColor: c, stack: 'home', yAxisID: 'y' });
     return {
-      labels: weekly ? rows.map(r => `Week of ${fmtDay(r!.date)}`) : daysOf(range).map(fmtDay),
+      labels: starts.map((d, i) => `${weekly ? `Week of ${fmtDay(d)}` : fmtDay(d)}${sofar[i] ? ' · so far' : ''}`),
       datasets: [
         bar('From solar', 'from_solar_kwh', SOLAR), bar('From battery', 'from_battery_kwh', BATT), bar('From grid', 'from_grid_kwh', GRID),
-        { type: 'line' as const, label: 'Solar made', data: rows.map(r => r?.pv_kwh ?? null), borderColor: MADE, backgroundColor: MADE, pointRadius: 4, borderWidth: 2.5, tension: 0.25, spanGaps: true, stack: 'pv', order: 0 },
+        { type: 'line' as const, label: 'Solar made', data: rows.map(r => r?.pv_kwh ?? null), borderColor: MADE, backgroundColor: MADE, pointBackgroundColor: sofar.map(x => (x ? 'transparent' : MADE)),
+          pointRadius: 4, borderWidth: 2.5, tension: 0.25, spanGaps: true, stack: 'pv', yAxisID: 'pv' },
       ].map(d => ({ ...d, hidden: hidden.has(d.label) })),
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [period, day, days, detail, hidden, range.start, range.end, weekly, isDark]);
+  }, [period, day, days, detail, hidden, range.start, range.end, weekly, isDark, today]);
 
   const perKwRef = useRef<{ rows: (number | null)[]; what: string }>({ rows: [], what: '' });
   // the two kW panels share one scale, from the series that are showing
@@ -251,7 +255,10 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
         src: { stack: 'panels', stackWeight: 3, weight: 2, offset: true, min: 0, max: kwMax, ticks: { color: inkMuted(isDark), maxTicksLimit: 4 }, title: { display: true, text: 'Sources', color: inkMuted(isDark) } },
         soc: { stack: 'panels', stackWeight: 1.4, weight: 1, offset: true, min: 0, max: 100, ticks: { color: inkMuted(isDark), maxTicksLimit: 3, callback: (v: any) => `${v}%` }, title: { display: true, text: 'Battery', color: inkMuted(isDark) } },
       } : {
-        y: { stacked: true, beginAtZero: true, ticks: { color: inkMuted(isDark) }, title: { display: true, text: 'kWh', color: inkMuted(isDark) } },
+        // two panels on one day axis (U30): solar made (~30 kWh) on its own scale on top, so the home's 3-7 kWh of sources
+        // below fill their own height instead of the bottom fifth of a shared axis
+        pv: { stack: 'panels', stackWeight: 1, weight: 2, offset: true, beginAtZero: true, ticks: { color: inkMuted(isDark), maxTicksLimit: 3 }, title: { display: true, text: 'Solar made', color: inkMuted(isDark) } },
+        y: { stack: 'panels', stackWeight: 2, weight: 1, offset: true, stacked: true, beginAtZero: true, ticks: { color: inkMuted(isDark), maxTicksLimit: 5 }, title: { display: true, text: 'Home use, kWh', color: inkMuted(isDark) } },
       }),
     },
   }), [isDark, period, kwMax]);
@@ -429,7 +436,7 @@ const HistoryTab: React.FC<Props> = ({ siteId, isDark, nowMs }) => {
             <div>
               <ChartLegend items={legendFrom(chart.datasets.map((d: any) => ({ ...d, fill: false, backgroundColor: d.borderColor })))} hidden={hidden} onToggle={toggle} />
               <p style={{ ...muted, marginBottom: 8 }}>Click a name to hide or show it. Drag across the chart to zoom in.</p>
-              <div style={{ height: period === 'today' ? 440 : 320 }}>
+              <div style={{ height: period === 'today' ? 440 : 400 }}>
                 {period === 'today'
                   ? <CJLine ref={zoom.chartRef} data={chart as any} options={options} />
                   : <CJBar ref={zoom.chartRef} data={chart as any} options={options} />}

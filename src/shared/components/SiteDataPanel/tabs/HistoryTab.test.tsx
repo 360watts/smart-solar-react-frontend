@@ -128,6 +128,22 @@ describe('HistoryTab', () => {
     expect(rows[0].slice(1, 6)).toEqual(['4.00', '4.00', '2.00', '0.40', '1.60']); // solar made, home, from solar / battery / grid
   });
 
+  it('U30 7 days: solar made on its own panel above the home use bars; today says so far', async () => {
+    setup();
+    click('7 days');
+    await screen.findByTestId('bars');
+    const { scales } = mockChart.props.options;
+    expect([scales.pv.stack, scales.y.stack]).toEqual(['panels', 'panels']);
+    expect(scales.pv.weight).toBeGreaterThan(scales.y.weight); // heaviest weight sits on top
+    const ds = mockChart.props.data.datasets;
+    expect(ds.find((d: any) => d.label === 'Solar made').yAxisID).toBe('pv');
+    expect(ds.filter((d: any) => d.type === 'bar').map((d: any) => d.yAxisID)).toEqual(['y', 'y', 'y']);
+    const labels: string[] = mockChart.props.data.labels;
+    expect(labels[6]).toMatch(/ · so far$/);
+    expect(labels.slice(0, 6).some(l => l.includes('so far'))).toBe(false);
+    expect(ds.find((d: any) => d.label === 'Solar made').pointBackgroundColor[6]).toBe('transparent');
+  });
+
   it('U9 pick dates over 60 days gives weekly bars', async () => {
     setup();
     click('Pick dates');

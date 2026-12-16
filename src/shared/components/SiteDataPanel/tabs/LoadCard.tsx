@@ -69,9 +69,11 @@ const LoadCard: React.FC<LoadCardProps> = (p) => {
   const [picked, setPicked] = usePersistedState<LoadLine>('360w.load.line', 'inv', ['inv', 'grid', 'ev', 'all']);
   const zoom = useChartZoomState();
 
-  // the old header offered 6 h / 12 h / 48 h; the card only knows the solar day and 7 days
+  // the old header offered 6 h / 12 h / 48 h; the card only knows the solar day and 7 days. A window remembered from the
+  // last visit must fetch its own hours too, or Last 7 days opens with one day of readings (C16)
   useEffect(() => {
-    if (p.hours !== 24 && p.hours !== 168) p.onHoursChange(24);
+    const want = win === 'last7' ? 168 : win === 'today' ? 24 : p.hours === 168 ? 168 : 24;
+    if (p.hours !== want) p.onHoursChange(want);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

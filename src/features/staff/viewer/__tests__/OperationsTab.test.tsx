@@ -71,10 +71,12 @@ describe('OperationsTab', () => {
     await waitFor(() => expect(mockActivity).toHaveBeenCalledWith(expect.objectContaining({ deviceId: 47, device: { id: 47, logs_enabled: true } })));
   });
 
-  it('S7 EM26 meter Logs: one-line note only', async () => {
+  it('S7 EM26 meter Logs: log files, no gateway health', async () => {
+    apiService.getDevice.mockResolvedValue({ id: 115, logs_enabled: true });
     view({ ...dev, device_type: 'energy_meter' }, '/x?ops=logs');
-    expect(await screen.findByText('Energy meters have no remote logs')).toBeInTheDocument();
-    expect(screen.queryByTestId('logscard')).toBeNull();
+    expect(await screen.findByTestId('logscard')).toBeInTheDocument();
+    await waitFor(() => expect(apiService.getDevice).toHaveBeenCalled());
+    expect(mockActivity).not.toHaveBeenCalled();
   });
 
   it('S8 UART meter Logs: log files like a gateway', async () => {

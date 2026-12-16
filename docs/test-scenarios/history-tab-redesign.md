@@ -52,6 +52,7 @@
 | U27 | Balance | out more than in | render | amber block on the in side; verdict "N kWh missing on the in side" | unit | P0 | passing |
 | U28 | Balance | hover, keyboard focus or tap a block | use | the line under the strip names it with its kWh; leaving puts back the default line | unit | P1 | passing |
 | U29 | Balance | 7 or 30 days | render | figures are the average day; the allowance uses 24 h | unit | P1 | passing |
+| U30 | Tab | 7 days or picked dates (Dec 16: solar made ~32 kWh set the one kWh axis to 35, home use 3–7 kWh squashed into the bottom fifth) | render | two panels on one day axis: solar made on its own scale on top, the home's stacked sources below filling their own height; the running day (or week) is labelled "so far", its bars paler and its solar dot hollow | unit | P1 | planned |
 
 ## Live verification
 

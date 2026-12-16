@@ -10,7 +10,7 @@ Only settings that exist in the backend for a viewer. The backend has no batch e
 |---|---|---|---|---|---|---|---|
 | G1 | Groups | gateway, device_control | render | tablist "Setting groups": Device behaviour (3) selected, Connection (3); real tab buttons with aria-selected | unit | P0 | passing |
 | G2 | Groups | gateway | click Connection | Connection selected; APN fields shown; Wi-Fi name and Password inputs (empty, placeholder "Leave empty to keep the current one") and a Send Wi-Fi settings button; the old "set by an admin" note is gone | unit | P0 | passing |
-| G3 | Groups | energy meter | render | tabs Meter (2) and Connection (1); Connection shows only the Wi-Fi row, no restart, logs or APN rows (backend refuses them for meters) | unit | P0 | passing |
+| G3 | Groups | energy meter | render | tabs Meter (4) and Connection (1); Meter has the Send logs switch (EM26 v3.0.3+, 2026-12-16); Connection shows only the Wi-Fi row, no restart or APN rows | unit | P0 | passing |
 | R1 | Role | no device_control | render | one-line note only; no controls, no API call | unit | P0 | passing |
 | L1 | Loading | device record not loaded | render | skeleton "Loading..." | unit | P1 | passing |
 | L2 | Loading | getDevice rejects | render | "Couldn't load" message, no crash | unit | P1 | passing |
@@ -28,6 +28,7 @@ Only settings that exist in the backend for a viewer. The backend has no batch e
 | M1 | Meter | meter | enter 0 or 4000 seconds | "Enter 1 to 3600 seconds", Review and apply disabled | unit | P0 | passing |
 | M2 | Meter | meter, 10 s staged | confirm | updateDevice(id, {meter_publish_interval_ms: 10000}) | unit | P0 | passing |
 | M2c | Meter | UART meter (meter_live set) | open Settings | interval accepts 0.25 to 60 s with 0.25/1/5 s picks, 61 s rejected, no offline row; 0.25 s sends 250 | unit | P1 | passing |
+| M6 | Meter | EM26 meter | turn Send logs on, apply | toggleDeviceLogs(id, true); help says it needs firmware v3.0.3 (added 2026-12-16) | unit | P1 | passing |
 | M3 | Meter | meter online, valid values | Calibrate meter, confirm dialog | calibrateMeter(id, {mode, v, i}) called only after confirming | unit | P0 | passing |
 | M4 | Meter | out-of-range voltage | type 50 V | message, Calibrate disabled | unit | P1 | passing |
 | M5 | Meter | meter offline | render | calibration button replaced by "needs the meter online" | unit | P1 | passing |

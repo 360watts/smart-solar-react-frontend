@@ -51,9 +51,9 @@ it('G1/G2 gateway groups, APN, no Wi-Fi fields', async () => {
 });
 it('G3 meter has only the Meter tab', async () => {
   view(em);
-  expect((await screen.findAllByRole('tab')).map(t => t.textContent)).toEqual(['Meter 3', 'Connection 1']);
+  expect((await screen.findAllByRole('tab')).map(t => t.textContent)).toEqual(['Meter 4', 'Connection 1']);
   expect(screen.getByLabelText('Publish interval (seconds)')).toBeInTheDocument();
-  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.getAllByRole('switch').map(x => x.getAttribute('aria-label'))).toEqual(['Send logs']);
   fireEvent.click(screen.getByRole('tab', { name: /Connection/ }));
   expect(screen.getByLabelText('Wi-Fi name')).toBeInTheDocument(); expect(screen.queryByLabelText('APN')).toBeNull();
 });
@@ -151,6 +151,14 @@ it('C1/C2/C3 chips come from the operations data', async () => {
   fireEvent.click(await screen.findByRole('tab', { name: /Connection/ }));
   expect(screen.getByText('Waiting')).toBeInTheDocument();
 });
+it('M6 EM26 meter: Send logs switch applies the logs toggle', async () => {
+  view(em);
+  fireEvent.click(await sw('Send logs'));
+  fireEvent.click(screen.getByRole('button', { name: 'Review and apply' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Apply' }));
+  await waitFor(() => expect(api.toggleDeviceLogs).toHaveBeenCalledWith(47, true));
+});
+
 it('M1/M2 interval validation and apply', async () => {
   view(em);
   const iv = await screen.findByLabelText('Publish interval (seconds)');

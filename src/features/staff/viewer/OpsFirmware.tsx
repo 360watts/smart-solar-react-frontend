@@ -5,7 +5,7 @@ import { apiService } from '../../../services/api';
 import { useAccess } from '../../../shared/access/useAccess';
 import { useAuth } from '../../../contexts/AuthContext';
 import { ConfirmDialog } from '../siteHardware/ui';
-import { firmwareKind } from '../firmwareImage';
+import { firmwareKind, inspectFirmwareBin } from '../firmwareImage';
 import { clearDeviceCache } from './deviceCache';
 import { TableSkeleton } from './Skeleton';
 import type { Dev, Firmware } from './DevicePage';
@@ -67,6 +67,12 @@ export default function OpsFirmware({ dev, isDark }: { dev: Dev; isDark: boolean
     if (!f.name.toLowerCase().endsWith('.bin')) { setFile(null); setMsg({ ok: false, text: 'That is not a .bin file. Choose the firmware file ending in .bin.' }); return; }
     if (f.size > MAX) { setFile(null); setMsg({ ok: false, text: 'That file is bigger than 8 MB. Check that it is the right firmware file.' }); return; }
     setMsg(null); setFile(f);
+    // Same as the OTA page and Builds card: read the image and fill blanks only, so anything typed is kept.
+    Promise.resolve().then(() => f.arrayBuffer()).then(buf => {
+      const info = inspectFirmwareBin(buf, f.name);
+      if (info?.version) setVersion(v => v || info.version);
+      if (info?.usageType) setKind(info.usageType);
+    }).catch(() => { /* not an ESP-IDF image: the user types the details */ });
   };
   const reset = () => { setFile(null); setVersion(''); setNotes(''); setLive(false); setKind(mine); setPct(null); if (pick.current) pick.current.value = ''; };
 
