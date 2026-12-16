@@ -33,6 +33,7 @@ Tests: `src/features/staff/MeterSettingsSection.test.tsx`, `src/features/staff/E
 | C5 | offline meter → no Calibrate button, "Meter offline" note | unit | P1 | passing |
 | C6 | viewer → calibration block hidden | unit | P1 | passing |
 | C7 | Save Changes never sends calibration | unit | P0 | passing |
+| C8 | EM26: Current only → voltage fields hidden, note "keeps the voltage calibration"; all currents 0 → "Enter the measured current for at least one phase"; 16.5 A on B, confirm → `calibrateMeter(id, {mode: 'current', v: [0,0,0], i: [0,16.5,0]})`; UART meters get no Current only (added 2026-12-16) | unit | P0 | passing |
 
 ## 3. Other screens
 

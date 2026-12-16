@@ -56,6 +56,20 @@ it('C3: Calibrate goes through the confirm dialog and sends once', async () => {
   expect(screen.getByText('Waiting for meter')).not.toBeNull();
 });
 
+it('C8: current only hides voltages, needs one current, sends v 0,0,0', async () => {
+  api.calibrateMeter.mockResolvedValue({ ...METER, meter_calibration_status: 'pending' });
+  renderSection();
+  fireEvent.click(screen.getByRole('radio', { name: 'Current only' }));
+  expect(screen.queryByLabelText(/voltage \(V\)/)).toBeNull();
+  for (const p of 'ABC') fireEvent.change(screen.getByLabelText(`Phase ${p} current (A)`), { target: { value: '0' } });
+  expect(screen.getByText('Enter the measured current for at least one phase')).not.toBeNull();
+  fireEvent.change(screen.getByLabelText('Phase B current (A)'), { target: { value: '16.5' } });
+  fireEvent.click(screen.getByText('Calibrate meter'));
+  expect(screen.getByText(/keep its voltage calibration/)).not.toBeNull();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Calibrate' })); });
+  expect(api.calibrateMeter).toHaveBeenCalledWith(9, { mode: 'current', v: [0, 0, 0], i: [0, 16.5, 0] });
+});
+
 it('C4: pending polls every 10 s and stops at confirmed', async () => {
   jest.useFakeTimers();
   try {

@@ -32,6 +32,8 @@ Only settings that exist in the backend for a viewer. The backend has no batch e
 | M3 | Meter | meter online, valid values | Calibrate meter, confirm dialog | calibrateMeter(id, {mode, v, i}) called only after confirming | unit | P0 | passing |
 | M4 | Meter | out-of-range voltage | type 50 V | message, Calibrate disabled | unit | P1 | passing |
 | M5 | Meter | meter offline | render | calibration button replaced by "needs the meter online" | unit | P1 | passing |
+| M8 | Meter | EM26 meter online | pick Current only | voltage fields hidden, note "keeps the voltage calibration"; all currents 0 → "Enter the measured current for at least one phase", button disabled; 16.5 A on B, confirm → calibrateMeter(id, {mode: 'current', v: [0,0,0], i: [0,16.5,0]}) (added 2026-12-16) | unit | P0 | passing |
+| M8b | Meter | UART meter (meter_live set) | open Settings | no Current only option (its backend path has no such mode) | unit | P1 | passing |
 | P1 | APN | gateway | type APN, Send | own confirm dialog (gateway restarts); setDeviceApn(id, {apn,...}) only after confirm | unit | P0 | passing |
 | P2 | APN | APN contains ^ | type | error shown, Send disabled | unit | P1 | passing |
 | H1 | History | recent has reboot and auto_reboot, apn rows | render | "Setting changes" lists only setting ops with name and time; staged changes listed first as "not applied yet" | unit | P0 | passing |

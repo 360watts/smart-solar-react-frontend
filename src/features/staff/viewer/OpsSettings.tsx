@@ -63,7 +63,7 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
   const [apn, setApn] = useState({ apn: '', user: '', password: '' });
   const [wifi, setWifi] = useState({ ssid: '', password: '' });
   const [wifiShow, setWifiShow] = useState(false);
-  const [cal, setCal] = useState({ mode: 'single' as 'single' | 'three', v: ['230', '230', '230'], i: ['5', '5', '5'] });
+  const [cal, setCal] = useState({ mode: 'single' as 'single' | 'three' | 'current', v: ['230', '230', '230'], i: ['5', '5', '5'] });
   const [dbgHours, setDbgHours] = useState(1);
 
   const load = useCallback(() => apiService.getDevice(dev.device_id).then(setCur).catch(() => setCur('failed')), [dev.device_id]);
@@ -141,9 +141,13 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
   }, 'Wi-Fi: sent. The device reconnects to use it.', "Wi-Fi: couldn't send.");
 
   const ph = cal.mode === 'single' ? 1 : 3;
+  // Current only (EM26): voltages go as 0,0,0, which the meter reads as "keep the voltage calibration"; 0 A keeps a phase.
+  const curOnly = cal.mode === 'current';
   const rng = (x: number, [lo, hi]: readonly [number, number]) => Number.isFinite(x) && x >= lo && x <= hi;
-  const vN = cal.v.slice(0, ph).map(Number), iN = cal.i.slice(0, ph).map(s => (s.trim() === '' ? NaN : Number(s)));
-  const calError = !vN.every(x => rng(x, CAL_V)) ? `Voltage must be ${CAL_V[0]} to ${CAL_V[1]} V` : !iN.every(x => x === 0 || rng(x, CAL_I)) ? `Current must be 0 (no load) or ${CAL_I[0]} to ${CAL_I[1]} A` : null;
+  const vN = curOnly ? [0, 0, 0] : cal.v.slice(0, ph).map(Number), iN = cal.i.slice(0, ph).map(s => (s.trim() === '' ? NaN : Number(s)));
+  const calError = !curOnly && !vN.every(x => rng(x, CAL_V)) ? `Voltage must be ${CAL_V[0]} to ${CAL_V[1]} V`
+    : !iN.every(x => x === 0 || rng(x, CAL_I)) ? `Current must be 0 (no load) or ${CAL_I[0]} to ${CAL_I[1]} A`
+    : curOnly && !iN.some(x => x > 0) ? 'Enter the measured current for at least one phase' : null;
   // Detailed readings: acts at once (own confirm to turn on, none to turn off). Treated as on while telemetry_debug_until is in the future; year 9999 = until turned off.
   const dbgUntil: string | null = cur.telemetry_debug_until && new Date(cur.telemetry_debug_until).getTime() > Date.now() ? cur.telemetry_debug_until : null;
   const dbgForever = !!dbgUntil && new Date(dbgUntil).getUTCFullYear() >= 9999;
@@ -244,12 +248,13 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
           <div className="os-set wide">
             <div className="os-cal">
               <div role="radiogroup" aria-label="Phases" className="os-pair">
-                {(['single', 'three'] as const).map(m => <button key={m} type="button" role="radio" aria-checked={cal.mode === m} className="ops-pill" onClick={() => setCal(c => ({ ...c, mode: m }))}>{m === 'single' ? 'Single-phase' : 'Three-phase'}</button>)}
+                {(uart ? ['single', 'three'] as const : ['single', 'three', 'current'] as const).map(m => <button key={m} type="button" role="radio" aria-checked={cal.mode === m} className="ops-pill" onClick={() => setCal(c => ({ ...c, mode: m }))}>{m === 'single' ? 'Single-phase' : m === 'three' ? 'Three-phase' : 'Current only'}</button>)}
               </div>
+              {curOnly && <span className="ops-meta">Keeps the voltage calibration. Enter the clamp-meter reading for each loaded phase; 0 leaves that phase as it is.</span>}
               {[0, 1, 2].slice(0, ph).map(n => (
                 <div key={n} className="os-pair">
-                  <label className="ops-meta">{ph === 1 ? 'Voltage (V)' : `Phase ${'ABC'[n]} voltage (V)`}
-                    <input className="os-in" type="number" value={cal.v[n]} onChange={e => setCal(c => ({ ...c, v: c.v.map((x, k) => (k === n ? e.target.value : x)) }))} /></label>
+                  {!curOnly && <label className="ops-meta">{ph === 1 ? 'Voltage (V)' : `Phase ${'ABC'[n]} voltage (V)`}
+                    <input className="os-in" type="number" value={cal.v[n]} onChange={e => setCal(c => ({ ...c, v: c.v.map((x, k) => (k === n ? e.target.value : x)) }))} /></label>}
                   <label className="ops-meta">{ph === 1 ? 'Current (A)' : `Phase ${'ABC'[n]} current (A)`}
                     <input className="os-in" type="number" value={cal.i[n]} onChange={e => setCal(c => ({ ...c, i: c.i.map((x, k) => (k === n ? e.target.value : x)) }))} /></label>
                 </div>
@@ -301,7 +306,8 @@ export default function OpsSettings({ dev, isDark, onDone, data }: { dev: Dev; i
           <label style={{ display: 'block', marginTop: 10 }}>Keep it on for <select value={dbgHours} onChange={e => setDbgHours(Number(e.target.value))}>{[1, 6, 24].map(h => <option key={h} value={h}>{h} h</option>)}</select></label></>}
         onConfirm={() => setDbg(true)} onCancel={() => setAsk(null)} />
       <ConfirmDialog isDark={isDark} open={ask === 'cal'} tone="primary" title="Calibrate this meter?" busy={busy} confirmLabel="Calibrate" cancelLabel="Not yet"
-        body={`The meter will recalibrate straight away against ${ph === 1 ? 'one phase' : 'all three phases'}. Make sure the reference load is on now.`}
+        body={curOnly ? 'The meter will recalibrate current straight away on the phases you entered and keep its voltage calibration. Make sure the reference load is on and steady now.'
+          : `The meter will recalibrate straight away against ${ph === 1 ? 'one phase' : 'all three phases'}. Make sure the reference load is on now.`}
         onConfirm={sendCal} onCancel={() => setAsk(null)} />
     </div>
   );

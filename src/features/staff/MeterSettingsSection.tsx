@@ -49,7 +49,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
   canCalibrate: boolean;
 }) {
   const t = useTokens(isDark);
-  const [mode, setMode] = useState<'single' | 'three'>('single');
+  const [mode, setMode] = useState<'single' | 'three' | 'current'>('single');
   const uart = !!device.meter_live;  // empty = don't calibrate that value
   const [v, setV] = useState(uart ? ['', '', ''] : ['230', '230', '230']);
   const [i, setI] = useState(uart ? ['', '', ''] : ['5', '5', '5']);
@@ -92,11 +92,14 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
   // Same limits as api/services/uart_meter.py: voltage needs a phase over 50 V; current needs no voltage and has no minimum.
   const reading = (key: string) => live.meter_live?.[key] ?? null;
   const vOff = (n: number) => uart && !((reading(`v${n + 1}`) ?? 0) > 50);
-  const vNums = v.slice(0, phases).map((s, n) => (vOff(n) ? 0 : Number(s)));
+  // Current only (EM26): voltages go as 0,0,0 = "keep the voltage calibration"; 0 A keeps that phase's scale.
+  const curOnly = mode === 'current';
+  const vNums = curOnly ? [0, 0, 0] : v.slice(0, phases).map((s, n) => (vOff(n) ? 0 : Number(s)));
   const iNums = i.slice(0, phases).map(s => (s.trim() === '' && !uart ? NaN : Number(s)));  // on EM26, empty must not count as 0 A
-  const calError = !vNums.every(x => (uart && x === 0) || inRange(x, CAL_V)) ? `Voltage must be ${CAL_V[0]}–${CAL_V[1]} V`
+  const calError = !curOnly && !vNums.every(x => (uart && x === 0) || inRange(x, CAL_V)) ? `Voltage must be ${CAL_V[0]}–${CAL_V[1]} V`
     : !iNums.every(x => x === 0 || inRange(x, CAL_I))
-      ? (uart ? `Current must be ${CAL_I[0]}–${CAL_I[1]} A` : `Current must be 0 (no load) or ${CAL_I[0]}–${CAL_I[1]} A`) : null;
+      ? (uart ? `Current must be ${CAL_I[0]}–${CAL_I[1]} A` : `Current must be 0 (no load) or ${CAL_I[0]}–${CAL_I[1]} A`)
+      : curOnly && !iNums.some(x => x > 0) ? 'Enter the measured current for at least one phase' : null;
   const nothing = uart && [...vNums, ...iNums].every(x => x === 0);
 
   const sendCalibration = async () => {
@@ -179,16 +182,19 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
           </div>
 
           <div role="radiogroup" aria-label="Phases" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-            {(['single', 'three'] as const).map(m => (
+            {(uart ? ['single', 'three'] as const : ['single', 'three', 'current'] as const).map(m => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} style={pick(mode === m)} onClick={() => setMode(m)}>
-                {m === 'single' ? 'Single-phase' : 'Three-phase'}
+                {m === 'single' ? 'Single-phase' : m === 'three' ? 'Three-phase' : 'Current only'}
               </button>
             ))}
           </div>
+          {curOnly && <div style={{ fontSize: 12, color: t.ink2, marginBottom: 12 }}>
+            Keeps the voltage calibration. Enter the clamp-meter reading for each loaded phase; 0 leaves that phase as it is.
+          </div>}
 
           {[0, 1, 2].slice(0, phases).map(n => (
             <div key={n} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
-              <div>
+              {!curOnly && <div>
                 <label style={label} htmlFor={`cal-v${n + 1}`}>{phases === 1 ? 'Voltage (V)' : `Phase ${'ABC'[n]} voltage (V)`}</label>
                 <input id={`cal-v${n + 1}`} type="number" style={input} value={vOff(n) ? '' : v[n]} disabled={vOff(n)}
                   onChange={e => setV(prev => prev.map((x, k) => (k === n ? e.target.value : x)))} />
@@ -196,7 +202,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
                   {reading(`v${n + 1}`) == null ? 'No readings in the last 2 minutes'
                     : `Meter reads ${reading(`v${n + 1}`)!.toFixed(1)} V${vOff(n) ? ': phase not connected' : ''}`}
                 </div>}
-              </div>
+              </div>}
               <div>
                 <label style={label} htmlFor={`cal-i${n + 1}`}>{phases === 1 ? 'Current (A)' : `Phase ${'ABC'[n]} current (A)`}</label>
                 <input id={`cal-i${n + 1}`} type="number" style={input} value={i[n]}
@@ -228,7 +234,7 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
 
           {cal?.requested_at && (
             <div style={{ fontSize: 12, color: t.ink2, marginTop: 10, fontFamily: '"Fira Code", monospace' }}>
-              Last: {cal.mode === 'three' ? 'three-phase' : 'single-phase'} · {cal.v1 ?? '–'}/{cal.v2 ?? '–'}/{cal.v3 ?? '–'} V · {cal.i1 ?? '–'}/{cal.i2 ?? '–'}/{cal.i3 ?? '–'} A
+              Last: {cal.mode === 'three' ? 'three-phase' : cal.mode === 'current' ? 'current only' : 'single-phase'} · {cal.v1 ?? '–'}/{cal.v2 ?? '–'}/{cal.v3 ?? '–'} V · {cal.i1 ?? '–'}/{cal.i2 ?? '–'}/{cal.i3 ?? '–'} A
               {' '}· {cal.requested_by || 'unknown'} · {fmt(cal.requested_at)}
             </div>
           )}
@@ -240,7 +246,8 @@ export default function MeterSettingsSection({ device, isDark, intervalMs, onInt
         open={confirming}
         tone="primary"
         title="Calibrate this meter?"
-        body={`The meter will recalibrate straight away against ${mode === 'single' ? 'one phase' : 'all three phases'}. Make sure the reference load is on now.`}
+        body={curOnly ? 'The meter will recalibrate current straight away on the phases you entered and keep its voltage calibration. Make sure the reference load is on and steady now.'
+          : `The meter will recalibrate straight away against ${mode === 'single' ? 'one phase' : 'all three phases'}. Make sure the reference load is on now.`}
         confirmLabel="Calibrate"
         cancelLabel="Not yet"
         busy={busy}

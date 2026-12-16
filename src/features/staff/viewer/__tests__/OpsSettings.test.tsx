@@ -204,6 +204,28 @@ it('M3/M4 calibration confirm and range check', async () => {
   expect(screen.getByText(/Voltage must be/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Calibrate meter' })).toBeDisabled();
 });
+it('M8 current-only calibration keeps voltages (sends 0,0,0) and needs one current', async () => {
+  view(em);
+  fireEvent.click(await screen.findByRole('radio', { name: 'Current only' }));
+  expect(screen.queryByLabelText(/voltage \(V\)/)).toBeNull();
+  ['Phase A current (A)', 'Phase B current (A)', 'Phase C current (A)'].forEach(l => fireEvent.change(screen.getByLabelText(l), { target: { value: '0' } }));
+  expect(screen.getByText('Enter the measured current for at least one phase')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Calibrate meter' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Phase B current (A)'), { target: { value: '16.5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Calibrate meter' }));
+  const dlg = await screen.findByRole('alertdialog');
+  expect(within(dlg).getByText(/keep its voltage calibration/)).toBeInTheDocument();
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Calibrate' }));
+  await waitFor(() => expect(api.calibrateMeter).toHaveBeenCalledWith(47, { mode: 'current', v: [0, 0, 0], i: [0, 16.5, 0] }));
+});
+
+it('M8b UART meter has no current-only option', async () => {
+  api.getDevice.mockResolvedValue({ meter_live: { v1: 230 } });
+  view(em);
+  await screen.findByRole('radio', { name: 'Three-phase' });
+  expect(screen.queryByRole('radio', { name: 'Current only' })).toBeNull();
+});
+
 it('M5 offline meter cannot calibrate', async () => {
   view({ ...em, is_online: false });
   expect(await screen.findByText(/Calibration needs it online/)).toBeInTheDocument();
