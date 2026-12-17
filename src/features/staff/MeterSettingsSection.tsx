@@ -13,7 +13,7 @@ import { ConfirmDialog, useTokens } from './siteHardware/ui';
 
 // Keep in sync with smart-solar-django-backend api/services/em26.py (EM26 spec v2.7.0).
 export const CAL_V = [180, 270] as const;
-export const CAL_I = [0.1, 100] as const;
+export const CAL_I = [0.5, 100] as const;  // meter refuses references under 0.5 A (EM26 v3.0.1+)
 export const INTERVAL_S = [1, 3600] as const;
 export const DEFAULT_ONLINE_S = 2;   // meter default when no interval is set
 export const DEFAULT_OFFLINE_S = 5;
